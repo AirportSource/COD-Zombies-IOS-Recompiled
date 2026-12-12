@@ -1,0 +1,97 @@
+"""Build the Windows installer from source using the reviewed offline tool bundle.
+Usage: python build.py <external-inputs-directory> <empty-output-directory>
+Never ships the user's IPA, generated translations, profiles or local settings.
+"""
+from pathlib import Path
+import hashlib, json, os, subprocess, sys, zipfile
+
+HERE = Path(__file__).resolve().parent
+SRC = HERE.parents[1] / 'src/windows'
+TOOLS = Path(sys.argv[1]).resolve()
+OUT = Path(sys.argv[2]).resolve()
+LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
+CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+VERSION = '0.3.6'
+PLAYER = 'Player-' + VERSION + '.exe'
+SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
+SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
+BUNDLE = '4f6407ee3cd243863c5f1f52e6203bf9100b622ed5d3bce9c282d25bd1a34654'
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def out(name, text):
+    (OUT/name).write_text(text, encoding='utf-8')
+
+def run(*cmd, cwd=OUT):
+    subprocess.run(cmd, check=True, cwd=cwd)
+
+def notices():
+    with zipfile.ZipFile(OUT/'Notices.zip','w',zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('NOTICE.txt',"""Call of Duty Zombies Recompiled 0.3.6 / Windows x64
+Independent compatibility project. Game and trademarks belong to their respective owners.
+No game license is provided. Use your own lawful copy. Do not redistribute imported or generated files.
+Platform adapters based on aurelioochoa/codwawzpc (MPL-2.0) with local modifications.
+CPU translation based on sp00nznet/iparecomp (MIT).
+S3E, audio, socket and DNS-SD adaptations based on Producdevity/cod-boz-port (MIT).
+PVRTDecompress (Imagination Technologies, MIT), LZMA SDK (Igor Pavlov, public domain).
+CPython 3.12.10, Capstone 5.0.6 and LLVM 23.1.4 are bundled for offline compilation.
+""")
+        for path in sorted(SRC.rglob('*')):
+            if path.is_file() and (path.suffix in {'.c','.cpp','.inc','.h','.md'} or path.name=='LICENSE'):
+                archive.write(path,'source/'+path.relative_to(SRC).as_posix())
+        for path in (HERE.parents[1]/'licenses').glob('*.txt'):
+            archive.write(path,path.name)
+        for family in ('rubikdirt','barlowcondensed'):
+            archive.write(TOOLS/'theme'/family/'OFL.txt','fonts/'+family+'/OFL.txt')
+        with zipfile.ZipFile(TOOLS/'Tools.zip') as tools:
+            for name in ['LICENSE.txt','llvm-LICENSE.txt','capstone/LICENSE.TXT']:
+                archive.writestr('tools/'+name,tools.read(name))
+        archive.write(TOOLS/'theme/title_cache.py','source/title_cache.py')
+        archive.write(OUT/'session_config.h','source/session_config.h')
+        archive.write(HERE/'Setup.cs','source/Setup.cs')
+
+def build():
+    if sha(TOOLS/'Tools.zip')!=BUNDLE:
+        raise ValueError('Offline compiler bundle does not match the reviewed manifest')
+    if OUT.exists() and any(OUT.iterdir()):
+        raise FileExistsError('Use a clean output directory')
+    OUT.mkdir(parents=True,exist_ok=True)
+    theme=TOOLS/'theme'
+    out('session_config.h',f'#define CODZ_SESSION_SHA256 "{SESSION}"\n#define CODZ_SESSION_SIZE 25572864u\n')
+    host=(SRC/'host.c').read_text(encoding='utf-8')
+    profile=(SRC/'profile.inc').read_text(encoding='utf-8').replace('CODZombies-PC','COD-Zombies-Recompiled')
+    graphics=(SRC/'graphics.inc').read_text(encoding='utf-8').replace('COD Zombies | Windows x64','COD Zombies Recompiled | Windows x64')
+    graphics=graphics.replace('RegisterClassA(&wc);', 'wc.hIcon=(HICON)LoadImageW(NULL,L"game.ico",IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE); RegisterClassA(&wc);')
+    host=host.replace('#include "profile.inc"',profile).replace('#include "graphics.inc"',graphics)
+    out('host.c',host)
+    run(sys.executable,'-B','title_cache.py',cwd=theme)
+    out('night.rc',(theme/'night.rc').read_text().replace('rubikdirt/RubikDirt-Regular.ttf','title-alpha.bin'))
+    run(LLVM/'llvm-rc.exe','/fo',OUT/'night.res',OUT/'night.rc',cwd=theme)
+    run(LLVM/'clang.exe','-std=c++17','-DNDEBUG','-O2','-c',SRC/'pvrtc.cpp','-o','pvrtc.obj')
+    run(LLVM/'clang.exe','-std=c17','-fms-extensions','-D_CRT_SECURE_NO_WARNINGS','-fno-strict-aliasing',
+        '-I',OUT,'-I',SRC,'-O2','-Wl,/subsystem:windows,/entry:mainCRTStartup',
+        'host.c',SRC/'main.c',SRC/'third_party/lzma/LzmaDec.c','pvrtc.obj','night.res','-o',PLAYER)
+    notices()
+    checks={PLAYER:sha(OUT/PLAYER)}
+    with zipfile.ZipFile(TOOLS/'Tools.zip') as tools:
+        for name,(_,digest) in json.loads(tools.read('manifest.json')).items():
+            if name=='kiwi':
+                name='kiwi.decoded'
+                digest='749e8eb760419ae64c01f8d709d94f96e1b844c3e98cb963c49a7c91fca6cf6d'
+            checks['data\\'+name]=digest
+    template=(HERE/'Setup.cs').read_text(encoding='utf-8')
+    out('Installer.cs',template.replace('@REQUIRED@',json.dumps(list(checks))[1:-1])
+        .replace('@EXPECTED@',json.dumps(list(checks.values()))[1:-1]).replace('@SESSION_SHA256@',SESSION))
+    run(CSC,'/target:winexe','/nologo','/optimize+','/platform:x64','/reference:System.IO.Compression.dll',
+        '/win32icon:'+str(TOOLS/'ZedBridge.ico'),'/resource:'+str(theme/'airfield-watch.png')+',airfield',
+        '/resource:'+str(theme/'rubikdirt/RubikDirt-Regular.ttf')+',titlefont',
+        '/resource:'+str(theme/'barlowcondensed/BarlowCondensed-SemiBold.ttf')+',bodyfont',
+        '/resource:'+str(TOOLS/'Tools.zip')+',tools','/resource:Notices.zip,notices',
+        '/resource:'+PLAYER+',player','/out:'+SETUP,'Installer.cs')
+    hashes={SETUP:sha(OUT/SETUP),PLAYER:sha(OUT/PLAYER),'session.dll':SESSION}
+    out('hashes.json',json.dumps(hashes,indent=2))
+    print(hashes)
+
+if __name__=='__main__':
+    build()
