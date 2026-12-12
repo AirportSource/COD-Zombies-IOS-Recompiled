@@ -4,6 +4,8 @@ An unofficial, non-commercial project for the iOS 1.5.0 release.
 
 [Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk)
 
+**v0.3.1 updates Windows only.** Both Android downloads are the signed v0.3.0 builds. Existing Android players can keep their installation.
+
 ## First launch
 
 Select your own legally obtained **iOS 1.5.0 IPA**. Setup verifies the executable and game archives locally using SHA-256. Only the supported build works.
@@ -17,7 +19,7 @@ Both versions cache the files on your device. Choose the optional shortcut durin
 
 Verify your Online account in **Extras → Profile**. The browser checks all four maps in one request every 20 seconds. Choose a waiting room and select **Join**.
 
-- **Windows** — Press **F1** in the launcher, main menu or Co-op menu. Press **F5** to refresh and **F1** or **Esc** to close. The shortcut is disabled during matches.
+- **Windows** — Press **F1** or select **Server Browser** in the launcher to browse from the desktop. **F5** refreshes the list. **Esc** returns to the launcher. **Join** checks that the room is still open before launching the game. **F1** also works in the main and Co-op menus.
 - **Android** — Press and hold the top center of the screen, then select **Co-op Rooms → Server Browser**.
 
 ## Notice
