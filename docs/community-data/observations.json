@@ -1,0 +1,874 @@
+{
+  "date": "2026-12-12",
+  "scope": "Private QA. All save data below is from the older PC test profile. Group labels normalized. No identifiers or login data.",
+  "prototype": {
+    "demo": true,
+    "distinct_demo_players": 28,
+    "finished": 112,
+    "playing": 3,
+    "waiting": 3
+  },
+  "community": {
+    "searches": [
+      {
+        "time": "2026-12-12T21:52:42+01:00",
+        "method": "launcher status",
+        "seconds_including_startup": 1.719,
+        "events": []
+      },
+      {
+        "time": "2026-12-12T21:53:15+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 1.61,
+        "events": [
+          "AUDIT raw=0 waiting=0 maps=[0,0,0,0] with_host=0 with_id=0 with_owner=0",
+          "PUBLIC results=0 selected=0",
+          "PUBLIC direct rooms=0 error=0"
+        ]
+      },
+      {
+        "time": "2026-12-12T21:56:48+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 1.484,
+        "events": [
+          "AUDIT raw=0 waiting=0 maps=[0,0,0,0]",
+          "PUBLIC results=0 selected=0",
+          "PUBLIC direct rooms=0 error=0"
+        ]
+      },
+      {
+        "time": "2026-12-12T21:56:54+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 1.735,
+        "events": [
+          "AUDIT entry map=0 occupancy=2 capacity=4 test_name=0 session_id_present=1 owner_id_present=0",
+          "AUDIT raw=1 waiting=1 maps=[1,0,0,0]",
+          "PUBLIC results=1 selected=0",
+          "PUBLIC direct rooms=1 error=0"
+        ]
+      },
+      {
+        "time": "2026-12-12T21:57:08+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 1.532,
+        "events": [
+          "AUDIT entry map=0 occupancy=2 capacity=4 test_name=0 session_id_present=1 owner_id_present=0",
+          "AUDIT raw=1 waiting=1 maps=[1,0,0,0]",
+          "PUBLIC results=1 selected=0",
+          "PUBLIC direct rooms=1 error=0"
+        ]
+      },
+      {
+        "time": "2026-12-12T21:58:02+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 1.641,
+        "events": [
+          "AUDIT raw=0 waiting=0 maps=[0,0,0,0]",
+          "PUBLIC results=0 selected=0",
+          "PUBLIC direct rooms=0 error=0"
+        ]
+      },
+      {
+        "time": "2026-12-12T22:02:25+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 1.484,
+        "events": [
+          "AUDIT raw=0 waiting=0 maps=[0,0,0,0]",
+          "PUBLIC results=0 selected=0",
+          "PUBLIC direct rooms=0 error=0"
+        ]
+      },
+      {
+        "time": "2026-12-12T22:05:17+01:00",
+        "method": "diagnostic client",
+        "seconds_including_startup": 2.969,
+        "events": [
+          "AUDIT raw=0 waiting=0 maps=[0,0,0,0]",
+          "PUBLIC results=0 selected=0",
+          "PUBLIC direct rooms=0 error=0"
+        ]
+      }
+    ],
+    "test": "Manual Der Riese advertised by the host. Observer saw a different Nacht listing during and after. No proof of own room visibility on this run. No gameplay started online.",
+    "other_checks": "Two early diagnostic runs did not load a validated profile and are excluded from successful searches."
+  },
+  "game_over": {
+    "solo": {
+      "round": 1,
+      "points": 500,
+      "kills": 0,
+      "headshots": 0
+    },
+    "coop_loopback": {
+      "round": 1,
+      "players": [
+        {
+          "seat": "host",
+          "points": 500,
+          "kills": 0,
+          "headshots": 0
+        },
+        {
+          "seat": "guest",
+          "points": 500,
+          "kills": 0,
+          "headshots": 0
+        }
+      ]
+    }
+  },
+  "save": {
+    "source": "Older PC QA profile, first valid slot. Test activity is included. No claim of online verification or full history.",
+    "save_version": "1.8.0",
+    "checksum_valid": true,
+    "achievements": [
+      {
+        "title": "Du bist Wunderschön!",
+        "points": 100,
+        "category": "Nacht"
+      },
+      {
+        "title": "Schnell, Schnell!",
+        "points": 100,
+        "category": "Nacht"
+      },
+      {
+        "title": "Severance",
+        "points": 2000,
+        "category": "Any"
+      },
+      {
+        "title": "Together, my brother!",
+        "points": 100,
+        "category": "Any"
+      },
+      {
+        "title": "Munitions Expert I",
+        "points": 500,
+        "category": "Any"
+      },
+      {
+        "title": "The Grinder I",
+        "points": 500,
+        "category": "Any"
+      },
+      {
+        "title": "The Grinder II",
+        "points": 1000,
+        "category": "Any"
+      },
+      {
+        "title": "The Grinder III",
+        "points": 2000,
+        "category": "Any"
+      },
+      {
+        "title": "Poppin' Heads I",
+        "points": 500,
+        "category": "Any"
+      },
+      {
+        "title": "Poppin' Heads II",
+        "points": 1000,
+        "category": "Any"
+      },
+      {
+        "title": "Eagle Eye",
+        "points": 2000,
+        "category": "Any"
+      },
+      {
+        "title": "Open Wide...",
+        "points": 100,
+        "category": "Verruckt"
+      },
+      {
+        "title": "oneShotRod",
+        "points": 1000,
+        "category": "Any"
+      },
+      {
+        "title": "Face Melter",
+        "points": 1000,
+        "category": "Any"
+      },
+      {
+        "title": "Big Baller",
+        "points": 1000,
+        "category": "Any"
+      },
+      {
+        "title": "Fertilizer Man",
+        "points": 500,
+        "category": "ShiNoNuma"
+      },
+      {
+        "title": "Deadhead",
+        "points": 500,
+        "category": "ShiNoNuma"
+      },
+      {
+        "title": "Waterlogged",
+        "points": 1000,
+        "category": "ShiNoNuma"
+      },
+      {
+        "title": "Bogged Down",
+        "points": 3000,
+        "category": "ShiNoNuma"
+      }
+    ],
+    "catalog_size": 106,
+    "catalog_points_earned": 17900,
+    "labels": {
+      "activedogbarrelkill": "stored label",
+      "activedogelectrobarrierkill": "stored label",
+      "activedogfloggerkill": "stored label",
+      "activedogtelekill": "stored label",
+      "activezombiebarrelkill": "stored label",
+      "activezombieelectrobarrierkill": "stored label",
+      "activezombiefloggerkill": "stored label",
+      "activezombietelekill": "stored label",
+      "armlessthenlegless": "candidate from matching game string hash",
+      "armlessthenleglessthenheadless": "candidate from matching game string hash",
+      "armlesszombie": "stored label",
+      "currenthour": "stored label",
+      "distancecovered": "stored label",
+      "dogskillssimu": "candidate from matching game string hash",
+      "doublepoints": "stored label",
+      "doubletaprootbeer": "stored label",
+      "field_33dc81a1": "unresolved",
+      "field_38579c05": "unresolved",
+      "field_d740b329": "unresolved",
+      "gibs": "stored label",
+      "headlesszombie": "stored label",
+      "instakill": "stored label",
+      "joincoop": "stored label",
+      "juggernog": "stored label",
+      "knifiedfriend": "candidate from matching game string hash",
+      "leglesszombie": "candidate from matching game string hash",
+      "maxammo": "stored label",
+      "maxkilldistance": "stored label",
+      "nuke": "stored label",
+      "nummagicboxused": "stored label",
+      "perksused": "stored label",
+      "purchased": "candidate from matching game string hash",
+      "repairpoints": "stored label",
+      "revivesoda": "candidate from matching game string hash",
+      "session_laststandcount": "stored label",
+      "session_packapunchused": "stored label",
+      "session_perksused": "stored label",
+      "session_repairbarricade": "stored label",
+      "session_scoreacquired": "stored label",
+      "session_scorespent": "stored label",
+      "session_shotsfire": "stored label",
+      "session_teleporterslinked": "stored label",
+      "session_teleportertimesused": "stored label",
+      "session_totalnumallareaopen": "stored label",
+      "session_totalzombiekilled": "stored label",
+      "session_wavenodamage": "stored label",
+      "session_wavenozombieinside": "stored label",
+      "session_wavereached": "stored label",
+      "speedcola": "stored label",
+      "timeperwave": "stored label",
+      "total_repairbarricade": "stored label",
+      "totalallperksatonce": "candidate from matching game string hash",
+      "totalbarrelkill": "candidate from matching game string hash",
+      "totaldamage": "candidate from matching game string hash",
+      "totaldogkilled": "stored label",
+      "totalelectrobarrierkill": "candidate from matching game string hash",
+      "totalnumwavesurvived": "stored label",
+      "totalplayerrevived": "candidate from matching game string hash",
+      "totalplayerrevivedsoda": "candidate from matching game string hash",
+      "totalscoreacquired": "stored label",
+      "totalscorespent": "stored label",
+      "totalshotsfire": "stored label",
+      "totalzombiebarrelkill": "candidate from matching game string hash",
+      "totalzombieelectrobarrierkill": "candidate from matching game string hash",
+      "totalzombiekilled": "stored label",
+      "totalzombiekilledclimbing": "candidate from matching game string hash",
+      "totalzombiekilledground": "candidate from matching game string hash",
+      "wavereached": "stored label",
+      "zombieheadoffsimu": "stored label",
+      "zombiekilledlaststand": "candidate from matching game string hash",
+      "zombiescatteredkillssimu": "stored label",
+      "zombieskillssimu": "candidate from matching game string hash"
+    },
+    "primary_groups": {
+      "global": {
+        "currenthour": 5,
+        "session_scoreacquired": 0,
+        "session_scorespent": 0,
+        "session_perksused": 0,
+        "session_wavereached": 0,
+        "field_33dc81a1": 0,
+        "instakill": 3,
+        "zombieheadoffsimu": 2,
+        "repairpoints": 110,
+        "joincoop": 1,
+        "totalshotsfire": 2649,
+        "gibs": 411,
+        "headlesszombie": 248,
+        "armlesszombie": 15,
+        "leglesszombie": 0,
+        "maxkilldistance": 2276,
+        "distancecovered": 2605830,
+        "nuke": 1,
+        "doublepoints": 6,
+        "knifiedfriend": 0,
+        "totalplayerrevived": 0,
+        "zombiekilledlaststand": 0,
+        "nummagicboxused": 9,
+        "totalscorespent": 36850,
+        "revivesoda": 0,
+        "juggernog": 1,
+        "doubletaprootbeer": 1,
+        "speedcola": 1,
+        "totalplayerrevivedsoda": 0,
+        "zombiescatteredkillssimu": 4,
+        "totaldogkilled": 34,
+        "armlessthenlegless": 0,
+        "armlessthenleglessthenheadless": 0,
+        "field_d740b329": 0,
+        "totalzombiekilled": 450,
+        "totalscoreacquired": 60010,
+        "totalnumwavesurvived": 30,
+        "total_repairbarricade": 11,
+        "maxammo": 8,
+        "perksused": 3
+      },
+      "nacht": {
+        "totalbarrelkill": 0,
+        "totalzombiebarrelkill": 0,
+        "timeperwave": 57347,
+        "session_wavenozombieinside": -1,
+        "session_shotsfire": 4,
+        "session_wavereached": 0,
+        "session_repairbarricade": 0,
+        "session_wavenodamage": 1,
+        "session_totalzombiekilled": 0,
+        "session_totalnumallareaopen": 0,
+        "session_laststandcount": -1,
+        "session_packapunchused": 0,
+        "session_teleportertimesused": 0,
+        "session_teleporterslinked": 0,
+        "activezombiebarrelkill": 0,
+        "activedogbarrelkill": 0,
+        "totalzombiekilled": 12,
+        "wavereached": 3,
+        "headlesszombie": 3
+      },
+      "verruckt": {
+        "totalelectrobarrierkill": 0,
+        "totalzombieelectrobarrierkill": 0,
+        "timeperwave": 6027,
+        "session_wavenozombieinside": 0,
+        "session_shotsfire": 1,
+        "session_wavereached": 0,
+        "session_repairbarricade": 0,
+        "session_wavenodamage": 1,
+        "session_totalzombiekilled": 0,
+        "session_totalnumallareaopen": 0,
+        "session_laststandcount": -1,
+        "session_packapunchused": 0,
+        "session_teleportertimesused": 0,
+        "session_teleporterslinked": 0,
+        "activezombieelectrobarrierkill": 0,
+        "activedogelectrobarrierkill": 0,
+        "totalallperksatonce": 0,
+        "totalzombiekilledground": 0,
+        "totalzombiekilled": 13,
+        "headlesszombie": 8,
+        "wavereached": 2
+      },
+      "shinonuma": {
+        "timeperwave": 0,
+        "session_wavenozombieinside": 0,
+        "session_shotsfire": 2237,
+        "session_wavereached": 19,
+        "session_repairbarricade": 9,
+        "session_wavenodamage": 1,
+        "session_totalzombiekilled": 274,
+        "session_totalnumallareaopen": 0,
+        "session_laststandcount": -1,
+        "session_packapunchused": 0,
+        "session_teleportertimesused": 0,
+        "session_teleporterslinked": 0,
+        "activezombiefloggerkill": 0,
+        "activedogfloggerkill": 0,
+        "activezombieelectrobarrierkill": 0,
+        "activedogelectrobarrierkill": 0,
+        "totalzombiekilled": 374,
+        "headlesszombie": 195,
+        "totalzombiekilledground": 0,
+        "wavereached": 19,
+        "totaldogkilled": 34
+      },
+      "derriese": {
+        "timeperwave": 37265,
+        "session_wavenozombieinside": -1,
+        "session_shotsfire": 6,
+        "session_wavereached": 0,
+        "session_repairbarricade": 0,
+        "session_wavenodamage": 1,
+        "session_totalzombiekilled": 0,
+        "session_totalnumallareaopen": 0,
+        "session_laststandcount": -1,
+        "session_packapunchused": 0,
+        "session_teleportertimesused": 0,
+        "session_teleporterslinked": 0,
+        "activezombietelekill": 0,
+        "activedogtelekill": 0,
+        "activezombieelectrobarrierkill": 0,
+        "activedogelectrobarrierkill": 0,
+        "field_38579c05": 0,
+        "totalzombiekilled": 51,
+        "totalzombiekilledclimbing": 0,
+        "headlesszombie": 42,
+        "wavereached": 5
+      }
+    },
+    "secondary_groups": [
+      {
+        "group": "derriese",
+        "stats": {
+          "session_shotsfire": 6,
+          "session_wavereached": 0,
+          "session_repairbarricade": 0,
+          "session_wavenozombieinside": -1,
+          "session_wavenodamage": 1,
+          "session_totalzombiekilled": 0,
+          "session_totalnumallareaopen": 0,
+          "session_laststandcount": -1,
+          "session_packapunchused": 0,
+          "session_teleportertimesused": 0,
+          "session_teleporterslinked": 0
+        }
+      },
+      {
+        "group": "global",
+        "stats": {
+          "session_scoreacquired": 0,
+          "session_scorespent": 0,
+          "session_perksused": 0,
+          "session_wavereached": 0
+        }
+      },
+      {
+        "group": "verruckt",
+        "stats": {
+          "session_shotsfire": 1,
+          "session_wavereached": 0,
+          "session_repairbarricade": 0,
+          "session_wavenozombieinside": 0,
+          "session_wavenodamage": 1,
+          "session_totalzombiekilled": 0,
+          "session_totalnumallareaopen": 0,
+          "session_laststandcount": -1,
+          "session_packapunchused": 0,
+          "session_teleportertimesused": 0,
+          "session_teleporterslinked": 0
+        }
+      },
+      {
+        "group": "shinonuma",
+        "stats": {
+          "session_shotsfire": 2237,
+          "session_wavereached": 19,
+          "session_repairbarricade": 9,
+          "session_wavenozombieinside": 0,
+          "session_wavenodamage": 1,
+          "session_totalzombiekilled": 274,
+          "session_totalnumallareaopen": 0,
+          "session_laststandcount": -1,
+          "session_packapunchused": 0,
+          "session_teleportertimesused": 0,
+          "session_teleporterslinked": 0
+        }
+      },
+      {
+        "group": "nacht",
+        "stats": {
+          "session_shotsfire": 4,
+          "session_wavereached": 0,
+          "session_repairbarricade": 0,
+          "session_wavenozombieinside": -1,
+          "session_wavenodamage": 1,
+          "session_totalzombiekilled": 0,
+          "session_totalnumallareaopen": 0,
+          "session_laststandcount": -1,
+          "session_packapunchused": 0,
+          "session_teleportertimesused": 0,
+          "session_teleporterslinked": 0
+        }
+      }
+    ],
+    "other_groups": [
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totalzombiekilled": 7,
+        "totaldamage": 1050
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 12,
+        "totalzombiekilled": 14,
+        "totaldamage": 3216,
+        "totaldogkilled": 6
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 2,
+        "totalzombiekilled": 10,
+        "totaldamage": 9450
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 2,
+        "totaldamage": 32580,
+        "totalzombiekilled": 38
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 0,
+        "totaldamage": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totalzombiekilled": 18,
+        "totaldamage": 21315,
+        "totaldogkilled": 11
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totalzombiekilled": 19,
+        "totaldamage": 8465
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totaldamage": 9600,
+        "totaldogkilled": 8
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totalzombiekilled": 29,
+        "totaldamage": 54730
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 0,
+        "totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totaldamage": 27704,
+        "totalzombiekilled": 15
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totaldamage": 61779,
+        "totalzombiekilled": 60,
+        "totaldogkilled": 3
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 3,
+        "totalzombiekilled": 30,
+        "totaldamage": 8656,
+        "totaldogkilled": 6
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totalzombiekilled": 5,
+        "totaldamage": 400
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totalzombiekilled": 1,
+        "totaldamage": 450
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 2,
+        "totalzombiekilled": 73,
+        "totaldamage": 19914
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "purchased": 1,
+        "totaldamage": 44000,
+        "totalzombiekilled": 37
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "zombieskillssimu": 4,
+        "purchased": 1,
+        "dogskillssimu": 0
+      },
+      {
+        "session_totalzombiekilled": 0,
+        "totalzombiekilled": 23,
+        "totaldamage": 11291
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      },
+      {
+        "session_totalzombiekilled": 0
+      }
+    ],
+    "notes": "Other groups are numbered only by order. Some groups and values repeat. Do not sum groups across different scopes. An absent key and a negative sentinel do not mean zero."
+  }
+}

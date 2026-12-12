@@ -1,0 +1,13 @@
+{
+  "name": "zombies-community",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "pg": "8.23.1"
+  }
+}

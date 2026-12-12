@@ -1,0 +1,73 @@
+﻿Field,Evidence for name,Global,Nacht,Verrückt,Shi No Numa,Der Riese,Other groups containing key,Secondary groups containing key
+activedogbarrelkill,stored label,,0,,,,0,0
+activedogelectrobarrierkill,stored label,,,0,0,0,0,0
+activedogfloggerkill,stored label,,,,0,,0,0
+activedogtelekill,stored label,,,,,0,0,0
+activezombiebarrelkill,stored label,,0,,,,0,0
+activezombieelectrobarrierkill,stored label,,,0,0,0,0,0
+activezombiefloggerkill,stored label,,,,0,,0,0
+activezombietelekill,stored label,,,,,0,0,0
+armlessthenlegless,candidate from matching game string hash,0,,,,,0,0
+armlessthenleglessthenheadless,candidate from matching game string hash,0,,,,,0,0
+armlesszombie,stored label,15,,,,,0,0
+currenthour,stored label,5,,,,,0,0
+distancecovered,stored label,2605830,,,,,0,0
+dogskillssimu,candidate from matching game string hash,,,,,,1,0
+doublepoints,stored label,6,,,,,0,0
+doubletaprootbeer,stored label,1,,,,,0,0
+field_33dc81a1,unresolved,0,,,,,0,0
+field_38579c05,unresolved,,,,,0,0,0
+field_d740b329,unresolved,0,,,,,0,0
+gibs,stored label,411,,,,,0,0
+headlesszombie,stored label,248,3,8,195,42,0,0
+instakill,stored label,3,,,,,0,0
+joincoop,stored label,1,,,,,0,0
+juggernog,stored label,1,,,,,0,0
+knifiedfriend,candidate from matching game string hash,0,,,,,0,0
+leglesszombie,candidate from matching game string hash,0,,,,,0,0
+maxammo,stored label,8,,,,,0,0
+maxkilldistance,stored label,2276,,,,,0,0
+nuke,stored label,1,,,,,0,0
+nummagicboxused,stored label,9,,,,,0,0
+perksused,stored label,3,,,,,0,0
+purchased,candidate from matching game string hash,,,,,,18,0
+repairpoints,stored label,110,,,,,0,0
+revivesoda,candidate from matching game string hash,0,,,,,0,0
+session_laststandcount,stored label,,-1,-1,-1,-1,0,4
+session_packapunchused,stored label,,0,0,0,0,0,4
+session_perksused,stored label,0,,,,,0,1
+session_repairbarricade,stored label,,0,0,9,0,0,4
+session_scoreacquired,stored label,0,,,,,0,1
+session_scorespent,stored label,0,,,,,0,1
+session_shotsfire,stored label,,4,1,2237,6,0,4
+session_teleporterslinked,stored label,,0,0,0,0,0,4
+session_teleportertimesused,stored label,,0,0,0,0,0,4
+session_totalnumallareaopen,stored label,,0,0,0,0,0,4
+session_totalzombiekilled,stored label,,0,0,274,0,102,4
+session_wavenodamage,stored label,,1,1,1,1,0,4
+session_wavenozombieinside,stored label,,-1,0,0,-1,0,4
+session_wavereached,stored label,0,0,0,19,0,0,5
+speedcola,stored label,1,,,,,0,0
+timeperwave,stored label,,57347,6027,0,37265,0,0
+total_repairbarricade,stored label,11,,,,,0,0
+totalallperksatonce,candidate from matching game string hash,,,0,,,0,0
+totalbarrelkill,candidate from matching game string hash,,0,,,,0,0
+totaldamage,candidate from matching game string hash,,,,,,17,0
+totaldogkilled,stored label,34,,,34,,5,0
+totalelectrobarrierkill,candidate from matching game string hash,,,0,,,0,0
+totalnumwavesurvived,stored label,30,,,,,0,0
+totalplayerrevived,candidate from matching game string hash,0,,,,,0,0
+totalplayerrevivedsoda,candidate from matching game string hash,0,,,,,0,0
+totalscoreacquired,stored label,60010,,,,,0,0
+totalscorespent,stored label,36850,,,,,0,0
+totalshotsfire,stored label,2649,,,,,0,0
+totalzombiebarrelkill,candidate from matching game string hash,,0,,,,0,0
+totalzombieelectrobarrierkill,candidate from matching game string hash,,,0,,,0,0
+totalzombiekilled,stored label,450,12,13,374,51,16,0
+totalzombiekilledclimbing,candidate from matching game string hash,,,,,0,0,0
+totalzombiekilledground,candidate from matching game string hash,,,0,0,,0,0
+wavereached,stored label,,3,2,19,5,0,0
+zombieheadoffsimu,stored label,2,,,,,0,0
+zombiekilledlaststand,candidate from matching game string hash,0,,,,,0,0
+zombiescatteredkillssimu,stored label,4,,,,,0,0
+zombieskillssimu,candidate from matching game string hash,,,,,,1,0

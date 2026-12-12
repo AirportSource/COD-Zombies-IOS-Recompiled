@@ -8,6 +8,10 @@ An unofficial, non-commercial project for the iOS 1.5.0 release.
 
 > **Windows release on hold.** Microsoft Defender flagged the Windows v0.3.5 package. Avoid running or distributing it while the detection is under review. The changes on main are source updates only.
 
+## Community browser prototype
+
+The [web preview](browser) includes match listings, player search, profiles and map rankings. It starts with fictional data and has a read-only PostgreSQL mode. The [data audit](docs/community-data) describes which values a client can observe and which still require opt-in reporting. No live player feed is connected.
+
 ## Development changes
 
 The Windows settings and hosting shortcuts, gameplay latency display and walker recovery changes below are unreleased. The [source tree](src) contains the Windows and Android integration modules and their headers. This is a partial development tree. It excludes the original game, generated translations, packaging tools, local profiles and signing material.

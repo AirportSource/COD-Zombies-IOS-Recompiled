@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zombies Recompiled · Community Hub</title>
+<link rel="icon" href="/art/mark.svg"><link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+ <a class="brand" href="#overview"><img src="/art/mark.svg" alt="" width="43" height="43"><div>ZOMBIES<small>RECOMPILED</small></div></a>
+ <nav aria-label="Community"><a href="#overview">Overview</a><a href="#matches">Matches</a><a href="#rankings">Leaderboards</a><a href="#players">Players</a></nav>
+ <div class="tools"><button id="search" aria-label="Find a player"></button><button id="source">Loading</button></div>
+</div></header>
+<main><div id="notice" role="status"></div><div id="screen"><div class="wrap loading">Loading the community board…</div></div></main>
+<footer class="wrap"><span>Zombie<span class="red">s</span> Recompiled · Unofficial community project</span><button id="about">About the data</button></footer>
+<dialog id="find" aria-label="Find a player"><div class="modal"></div></dialog>
+<dialog id="info" aria-label="Details"><div class="modal"></div></dialog>
+<noscript>Enable JavaScript to browse the player database.</noscript>
+</body></html>
