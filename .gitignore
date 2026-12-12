@@ -1,0 +1,25 @@
+# Local builds and imported files
+*.ipa
+*.apk
+*.exe
+*.dll
+*.pdb
+*.obj
+*.o
+*.a
+*.so
+*.zip
+*.decoded
+*.bin
+*.sav
+*.log
+*.ini
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+.env*
+__pycache__/
+node_modules/
+build/

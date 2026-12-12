@@ -1,0 +1,6 @@
+UDP added   0 ms | measured   4.5   5.2   7.0   5.5   8.2 | filtered   4   5   5   6   7 | Host 7 ms
+UDP added  80 ms | measured  85.8  86.2  85.8  85.3  86.0 | filtered   8  86  86  86  86 | Host 86 ms
+UDP added 160 ms | measured 164.5 165.4 165.0 164.4 166.3 | filtered  86 165 165 165 165 | Host 165 ms
+UDP added 320 ms | measured 325.6 326.2 323.6 325.3 326.7 | filtered 326 326 324 325 327 | Host 327 ms
+UDP added  40 ms | measured  46.0  45.2  45.7  45.1  45.2 | filtered  46  46  46  45  45 | Host 45 ms
+PASS UDP test end -> Host --

@@ -1,0 +1,19 @@
+PASS roles, shared IP, different ports, spectator, host switch, solo isolation, median, timeout
+PASS retransmit, reorder, late ACK, ring overwrite, F4, reset, invalid pointers, missed intro
+PASS badge refresh cap, F4, peer departure
+PASS truncated, malformed, control and unrelated datagrams
+PASS  30 fps | 288 frames, 123 ACKs, 28 lost | 22 -> 110 -> 265 -> 50 -> -- -> 36 ms
+PASS  60 fps | 576 frames, 123 ACKs, 28 lost | 22 -> 110 -> 265 -> 50 -> -- -> 36 ms
+PASS  90 fps | 864 frames, 123 ACKs, 28 lost | 22 -> 110 -> 265 -> 50 -> -- -> 36 ms
+PASS 120 fps | 1152 frames, 123 ACKs, 28 lost | 22 -> 110 -> 265 -> 50 -> -- -> 36 ms
+PASS 240 fps | 2304 frames, 123 ACKs, 28 lost | 22 -> 110 -> 265 -> 50 -> -- -> 36 ms
+PASS real TCP loopback, SIO_TCP_INFO -> Host <1 ms
+PASS TCP disconnect, socket reuse, matchmaking exclusion
+UDP added  20 ms | measured  28.1  30.3  30.4  30.2  31.1 | filtered  28  30  30  30  30 | Host 30 ms
+UDP added  80 ms | measured  92.7  94.1  93.6  92.5  94.0 | filtered  31  93  94  94  94 | Host 94 ms
+UDP added 160 ms | measured 186.0 183.7 186.6 184.9 186.7 | filtered  94 184 186 185 187 | Host 187 ms
+UDP added 320 ms | measured 340.5 343.9 341.3 344.0 340.6 | filtered 341 344 341 344 341 | Host 341 ms
+UDP added  40 ms | measured  62.3  62.2  61.7  62.2  61.5 | filtered  62  62  62  62  62 | Host 62 ms
+PASS UDP test end -> Host --
+PASS zero service and ICMP requests in co-op
+PASS 4768 checks
