@@ -2,20 +2,20 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Download for Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe) · [Download for Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk)
 
 ## First launch
 
 Select your own legally obtained **iOS 1.5.0 IPA**. Setup verifies the executable and game archives locally using SHA-256. Only the supported build works.
 
-- **Windows 10 or 11, x64** — Run the EXE. The included tools recompile the game locally once. Allow several minutes.
-- **Android 8 or later** — Install the APK, select the IPA and tap **Play**. The native runtime requires 32-bit ARM app support.
+- **Windows 10 or 11, x64** — Run the EXE. The included tools recompile the game locally once. Allow several minutes. Adjust mouse sensitivity in the launcher or press **F2** in game.
+- **Android 8 or later** — Choose **ARM64** for a 64-bit ARM device or **ARM32** for a 32-bit ARM device. Install the APK, select the IPA and tap **Play**. The two apps store their files separately. To keep your profile when updating, use the same APK variant.
 
 Both versions cache the files on your device. Choose the optional shortcut during setup to use the original icon from your IPA.
 
 ## Server Browser
 
-Verify your Online account in **Extras → Profile** before browsing public rooms.
+Verify your Online account in **Extras → Profile**. The browser checks all four maps in one request every 20 seconds. Choose a waiting room and select **Join**.
 
 - **Windows** — Press **F1** in the launcher, main menu or Co-op menu. Press **F5** to refresh and **F1** or **Esc** to close. The shortcut is disabled during matches.
 - **Android** — Press and hold the top center of the screen, then select **Co-op Rooms → Server Browser**.
