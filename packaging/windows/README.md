@@ -1,6 +1,6 @@
 # Windows v0.3.6
 
-Windows x64 only. Use your own supported iOS 1.5.0 IPA. Existing verified imports can update in place. Start the new installer, and point any old shortcut at it.
+This guide covers the Windows x64 package. Use your own supported iOS 1.5.0 IPA. Existing verified imports can update in place. Start the new installer, and point any old shortcut at it.
 
 - Stalled walkers can take a short detour toward a barricade. The correction avoids injured zombies, player pursuit, close-range interactions and crowds. Some stalls right at windows remain.
 - F1 or F2 opens Settings. F5 opens Server Browser directly and refreshes it when already open. Host or join from a running game with confirmation before switching.
@@ -13,7 +13,7 @@ Windows x64 only. Use your own supported iOS 1.5.0 IPA. Existing verified import
 
 `8996204668aed3762372a9bb36391f8f39b94a7bde61fdc9f81d6b24acf4ca0d`
 
-Android remains at v0.3.5. No APK is included in this release.
+The [v0.3.6 release](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.6) also includes separate Android ARM64 and ARM32 packages. Adding the APKs did not change the Windows binaries.
 
 ## Check results
 

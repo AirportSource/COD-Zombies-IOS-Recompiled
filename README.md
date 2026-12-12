@@ -2,9 +2,9 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.5/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.5/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**Windows v0.3.6** includes the gameplay ping meter, in-game hosting, F1 settings, F5 browsing and a steering correction for stalled walkers. **Android v0.3.5** is unchanged.
+**v0.3.6** is available for Windows x64, Android ARM64 and Android ARM32. All three builds share the same steering correction for stalled walkers. Windows also includes the gameplay ping meter, in-game hosting, F1 settings and F5 browsing.
 
 > **Windows upgrade** — Use v0.3.6. Microsoft Defender flagged the Windows v0.3.5 installer and runtime. The earlier detection remains unresolved. See the [v0.3.6 checks](packaging/windows/README.md) for scope and known limitations.
 
@@ -18,7 +18,7 @@ The [data audit](docs/community-data) covers what the original service exposes. 
 
 The [source tree](src) contains the Windows and Android integration modules and headers. The Windows packaging scripts require external compiler tools and theme inputs. The original game, generated translations, profiles and signing material are excluded.
 
-The [navigation checks](tests/navigation) cover a temporary path correction for stalled walkers. Full co-op behavior and the Android source changes still need live verification. See [test instructions](tests) for coverage.
+The [navigation checks](tests/navigation) cover a temporary path correction for stalled walkers. Both Android builds passed isolated navigation checks. Live co-op across platforms still needs verification. See [test instructions](tests) for coverage.
 
 ## First launch
 
