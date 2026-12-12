@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {createInterface} from 'node:readline';
+import {once} from 'node:events';
+import net from 'node:net';
+
+test('Loopback service rejects foreign origins, oversized requests and expired tokens', {timeout:30000}, async()=>{
+  const sock=net.createServer().listen(0,'127.0.0.1');
+  await once(sock,'listening');
+  const port=sock.address().port;
+  await new Promise(resolve=>sock.close(resolve));
+  const child=spawn(process.execPath,['server.mjs'],{
+    cwd:new URL('../',import.meta.url),
+    env:{...process.env,HUB_MODE:'local',HUB_LOCAL_DIR:'memory://',HUB_ORIGIN:'',HUB_RELINK:'no',
+      HUB_LOCAL_INVITE:'Example',PORT:String(port)},stdio:['ignore','pipe','inherit']
+  });
+  const lines=createInterface({input:child.stdout});
+  const base='http://127.0.0.1:'+port;
+  const post=async(path,data,token,extra={})=>fetch(base+'/api/'+path,{
+    method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...extra},
+    body:JSON.stringify(data),signal:AbortSignal.timeout(5000)
+  });
+  try {
+    let code,ready=false;
+    for await(const line of lines){
+      if(line.startsWith('Local device code'))code=line.split(' ').pop();
+      if(line.startsWith('Community hub')){ready=true;break}
+    }
+    assert.ok(ready&&code?.length===43);
+    const data={code,platform:'windows',listed:true};
+    assert.equal((await post('link',data,null,{Origin:'https://elsewhere.invalid'})).status,403);
+    assert.equal((await post('link',data,null,{'Content-Type':'text/plain'})).status,415);
+    assert.equal((await post('link',{code:'a'.repeat(5000)})).status,413);
+    const {token}=await (await post('link',data)).json();
+    assert.equal(token.length,43);
+    assert.equal((await post('link',data)).status,401);
+    const first={session:randomUUID(),seq:1,state:'waiting',map:1,players:1,capacity:4,mode:'coop',round:0,assisted:false,visibility:'public'};
+    assert.equal((await post('report',first)).status,401);
+    assert.equal((await post('report',first,token)).status,200);
+    const board=async()=>await (await fetch(base+'/api/board')).json();
+    assert.equal((await board()).matches[0].host,'Example');
+    for(const filter of ['map=5','mode=any','map=0&map=1','source=demo','before=no','token=invalid']){
+      assert.equal((await fetch(base+'/api/history?'+filter)).status,400);
+    }
+    assert.equal((await post('unlink',{},token)).status,200);
+    assert.equal((await board()).matches.length,0);
+    assert.equal((await post('profile',{listed:false},token)).status,401);
+  } finally {
+    lines.close();
+    if(child.exitCode===null&&child.signalCode===null){
+      const ended=once(child,'exit');
+      child.kill();
+      await ended;
+    }
+  }
+});

@@ -1,4 +1,4 @@
--- Apply once as the database owner. The HTTP process can only query public_board.
+-- Apply once as the database owner. Apply reporting.sql and roles.sql before starting the service.
 BEGIN;
 CREATE SCHEMA hub;
 CREATE TABLE hub.player (
@@ -26,7 +26,7 @@ CREATE TABLE hub.match (
   CHECK (ended IS NULL OR ended >= started),
   CHECK ((ended IS NOT NULL) = (state IN ('finished','abandoned'))),
   CHECK ((mode = 'solo') = (capacity = 1)),
-  CHECK (state != 'waiting' OR (slots_used < capacity AND round_no = 0)),
+  CHECK (state != 'waiting' OR (mode='coop' AND round_no = 0)),
   CHECK (state NOT IN ('playing','finished') OR round_no > 0)
 );
 CREATE INDEX recent_games ON hub.match (state,last_seen DESC) WHERE visibility='public';

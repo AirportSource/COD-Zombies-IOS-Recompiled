@@ -1,0 +1,31 @@
+[Unit]
+Description=Zombies Community Hub
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=community-hub
+Group=community-hub
+WorkingDirectory=/opt/community-hub
+EnvironmentFile=/etc/community-hub/service.env
+Environment=NODE_ENV=production
+Environment=HUB_MODE=postgres
+Environment=PORT=4387
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

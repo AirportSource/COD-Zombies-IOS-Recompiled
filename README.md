@@ -8,9 +8,11 @@ An unofficial, non-commercial project for the iOS 1.5.0 release.
 
 > **Windows upgrade** — Use v0.3.6. Microsoft Defender flagged the Windows v0.3.5 installer and runtime. The earlier detection remains unresolved. See the [v0.3.6 checks](packaging/windows/README.md) for scope and known limitations.
 
-## Community browser prototype
+## Community Hub development branch
 
-The [web preview](browser) includes match listings, player search, profiles and map rankings. It starts with fictional data and has a read-only PostgreSQL mode. The [data audit](docs/community-data) describes which values a client can observe and which still require opt-in reporting. No live player feed is connected.
+The [Community Hub](browser) includes a searchable player directory, profiles, match history, map rankings and optional public host reports. It starts with fictional data. This branch adds a PostgreSQL service and client integrations for testing. The downloads above do not upload data to the Hub. No public Hub is configured.
+
+The [data audit](docs/community-data) covers what the original service exposes. Automatic reporting is limited to public lobby and match status. Scores and rounds still need a validated game data source.
 
 ## Game integration
 

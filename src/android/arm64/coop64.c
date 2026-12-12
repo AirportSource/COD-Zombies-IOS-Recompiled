@@ -127,6 +127,8 @@ static void tap_menu(u32 frame,int x,int y){(void)frame;codz_coop_tap(x,y);}
 #define menu_items codz_items
 #define CODZ_PUBLIC
 #include "community.h"
+#include "../../hub/events.h"
+#include "../hub_jni.h"
 #include "online_play.inc"
 static void public_request(int map){
     online_run.action=ON_QUICK;online_run.prev_mode=-1;online_run.level=map;
@@ -252,6 +254,8 @@ static void play_room(unsigned frame,uint64_t now){
     fprintf(stderr,"ROOM step=%d\n",room.stage);
 }
 void codz_coop_frame(int active,int input){
+    if(room.active||(online_run.action&&online_run.action!=ON_PUBLIC))hub_depart(room_time());
+    else hub_game_frame(active,room_time());
     static unsigned frame;
     ++frame;
     if(!pub.phase&&!room.active&&!online_run.action&&!atomic_load(&command_ready))return;

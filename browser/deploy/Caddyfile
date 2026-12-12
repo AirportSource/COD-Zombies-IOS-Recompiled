@@ -1,0 +1,9 @@
+{$HUB_HOST} {
+    request_body {
+        max_size 4KB
+    }
+    reverse_proxy 127.0.0.1:4387 {
+        header_up Host 127.0.0.1:4387
+        header_up X-Real-IP {remote_host}
+    }
+}

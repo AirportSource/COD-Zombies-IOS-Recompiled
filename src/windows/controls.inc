@@ -160,6 +160,8 @@ static void stick(short sx,short sy,float zone,float *x,float *y){
 static int down(unsigned k){return keys[k]||taps[k];}
 #include "menu.inc"
 #include "room_play.inc"
+#include "../hub/events.h"
+#include "hub.inc"
 #include "online_play.inc"
 #include "public_window.inc"
 static void public_request(int map){online_request(ON_QUICK,map,0,L"");}
@@ -178,6 +180,8 @@ static void play_frame(u32 frame){
         lastPhase=loc.phase;lastPlayer=loc.player;
     }
     playing=active;
+    if(room.active||(online_run.action&&online_run.action!=ON_PUBLIC))hub_depart(GetTickCount64());
+    else hub_game_frame(active,GetTickCount64());
     if(loc.phase==3)network_match=1;
     if(loc.phase==UINT32_MAX)network_match=0;
     solo_enabled=active&&solo_available(loc.player,network_match);

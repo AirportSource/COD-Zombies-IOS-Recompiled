@@ -70,8 +70,10 @@ static void online_play(u32 frame,int active){
     case ON_WAIT:
         /* Only the host sees a Kick row per remote player and Start Game.
          * Leave normal input enabled while waiting. */
-        if(selector){online_stop("left lobby");return;}
+        if(selector){hub_depart(now);online_stop("left lobby");return;}
         if(map)return;
+        if(online_run.action==ON_PUBLIC&&back&&start&&guests>=0&&guests<=3)
+            hub_feed.guests=(unsigned)guests;
         if(!online_run.players)return;
         if(!back||!start||guests+1<online_run.players||n!=2+guests){
             online_run.ready_since=0;return;

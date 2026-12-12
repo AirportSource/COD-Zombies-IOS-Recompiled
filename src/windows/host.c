@@ -16,6 +16,7 @@ static unsigned rate=90,fov=110;
 static unsigned ads_scale=125;
 static int show_fps=1,show_ping=1,no_assist;
 static double wall(void);
+static void hub_start(void);
 static int preview,network_ready,network_match,playing;
 static int view_dirty=1;
 static u32 touch_when,touch_x,touch_y;
@@ -64,6 +65,7 @@ void start(unsigned char *memory,const char *file){
     if(!preview&&getenv("CODZ_NO_AIM"))no_assist=atoi(getenv("CODZ_NO_AIM"))!=0;
     if(!preview&&getenv("CODZ_SHOW_FPS"))show_fps=atoi(getenv("CODZ_SHOW_FPS"))!=0;
     if(preview&&!launcher_start())exit(0);
+    if(preview&&!desktop_rooms)hub_start();
     display_init();
     if(!preview&&getenv("CODZ_TEST_ROOM"))room_trial();
     if(!preview&&getenv("CODZ_ONLINE")&&getenv("CODZ_TEST_ONLINE")&&!getenv("CODZ_LOOP")){

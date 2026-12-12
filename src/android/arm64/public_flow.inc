@@ -5,6 +5,7 @@ static u32 manual_lobby;
 u32 codz_lobby_begin(u32 front){
     if(rd(front)!=0x2b3bd4)return 0;
     u32 stage=rd(front+8),manager=rd(0xa1a584);
+    if((manual_lobby&&front!=manual_lobby)||stage<7)hub_depart(room_time());
     if(stage!=10)manual_lobby=0;
     if(!layout_ptr(manager,16)||rd(manager+12)!=2||ACCESS(uint8_t,manager+8)!=1)return 0;
     if(online_run.action==ON_PUBLIC&&online_run.stage==ON_WAIT){
@@ -14,11 +15,13 @@ u32 codz_lobby_begin(u32 front){
         if(stage==7&&online_run.creating==2){
             online_run.creating=0;
             manual_lobby=front;
+            hub_registered(online_run.level,room_time());
             word(front+8)=10;
             fprintf(stderr,"ONLINE public room registered, host controls enabled\n");
         }
     }
     if(!manual_lobby||front!=manual_lobby||word(front+8)!=10)return 0;
+    hub_feed.lobby=room_time();
     ACCESS(uint8_t,manager+8)=0;
     return manager;
 }

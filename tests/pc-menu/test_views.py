@@ -99,6 +99,7 @@ static int menu_items(MenuItem *a){
 static u32 rd(u32 x){return x==0xa1a584?1024:2;}
 static int layout_ptr(u32 x,u32 len){return 1;}
 '''
+code+='static struct {unsigned guests;} hub_feed; static void hub_depart(uint64_t now){(void)now;}\n'
 code+=src('online_play')
 
 code+=sec('pc','enum MenuView','static void toggle_pause')
