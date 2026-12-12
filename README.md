@@ -4,7 +4,7 @@ An unofficial, non-commercial project for the iOS 1.5.0 release.
 
 [Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**v0.3.3 updates Windows only.** Both Android downloads are the signed v0.3.0 builds. Existing Android players can keep their installation.
+**v0.3.5 for Windows and Android** — Co-op interactions now use the same 1 ms starting delay as solo, down from 750 ms. Repairs and revives keep their normal timing. Windows also adds a landing sound after jumps.
 
 ## First launch
 
