@@ -2,7 +2,7 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Download for Windows x64](https://github.com/AirportSource/COD-Zombies-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe) · [Download for Android ARM32](https://github.com/AirportSource/COD-Zombies-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Download for Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe) · [Download for Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk)
 
 ## First launch
 
@@ -12,6 +12,10 @@ Select your own legally obtained **iOS 1.5.0 IPA**. Setup verifies the executabl
 - **Android 8 or later** — Install the APK, select the IPA and tap **Play**. The native runtime requires 32-bit ARM app support.
 
 Both versions cache the files on your device. Choose the optional shortcut during setup to use the original icon from your IPA.
+
+## Server Browser on Windows
+
+Press **F1** in the launcher, main menu or Co-op menu to browse public rooms. **F5** refreshes the list. **F1** or **Esc** closes it. Verify your Online account in **Extras → Profile** first. The shortcut is disabled during matches.
 
 ## Notice
 
