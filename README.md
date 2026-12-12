@@ -1,4 +1,4 @@
-# Call of Duty: Zombies Recompiled
+# Call of Duty: Zombies IOS Recompiled
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
