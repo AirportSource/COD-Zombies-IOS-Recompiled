@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {connect,history,publicData} from '../data.mjs';
-import {issue,submit,sweep,revokeAll} from '../reports.mjs';
+import {directoryPage,livePage} from '../directory.mjs';
+import {issue,submit,sweep,revokeAll,erase} from '../reports.mjs';
 
 export async function lifecycle(owner,reader,writer){
  const board=()=>publicData(reader,'postgres');
@@ -41,6 +42,9 @@ export async function lifecycle(owner,reader,writer){
  await report(play);
  assert.equal((await board()).matches[0].round,null);
  const {id}=first;
+ assert.equal((await call('me',{},token)).current.id,id);
+ assert.equal((await call('me',{},second.token)).current,null);
+ assert.equal((await livePage(reader,'postgres',{map:2})).items[0].id,id);
  await assert.rejects(call('seat',{id},guest.token),{status:403});
  const seat=await call('seat',{id},token);
  await call('participant',seat,guest.token);
@@ -92,9 +96,39 @@ export async function lifecycle(owner,reader,writer){
  const more=await history(reader,'postgres',new URLSearchParams({player:'RouteHost',before:prior.before}));
  assert.equal(more.before,null);
  assert.equal(new Set([...prior.matches,...more.matches].map(m=>m.id)).size,27);
+ const summary={kills:450,earned:60010,spent:36850,repairs:11,waves:30,dogs:34,shots:2649,revives:0,
+   maps:[{kills:12,wave:3},{kills:13,wave:2},{kills:374,wave:19},{kills:51,wave:5}]};
+ const fetchPlayer=(player='RouteHost')=>directoryPage(reader,'postgres','/api/player',{player});
+ const rank=(sort,mode,source)=>directoryPage(reader,'postgres','/api/leaderboard',{sort,mode,source});
+ for(const bad of [{...summary,kills:1},{...summary,raw:true},{...summary,maps:[]},{...summary,earned:-1}]){
+   await assert.rejects(call('progress',bad,token),{status:400});
+ }
+ assert.equal((await fetchPlayer()).progress,null);
+ await call('progress',summary,token);
+ const snapshot=(await fetchPlayer('routehost')).progress;
+ await call('progress',summary,token);
+ assert.deepEqual((await fetchPlayer()).progress,snapshot);
+ assert.deepEqual(snapshot.snapshot,summary);
+ assert.equal((await rank('kills','coop')).items[0].kills,44);
+ assert.equal((await rank('count','solo')).items[0].count,26);
+ assert.equal((await rank('round','coop','confirmed')).items.length,0);
+ assert.equal((await fetchPlayer()).person.count,27);
+ assert.equal((await fetchPlayer()).byMap.length,2);
+ await call('profile',{listed:false},token);
+ await assert.rejects(fetchPlayer(),{status:404});
+ assert.equal((await rank('count','solo')).items.length,0);
+ await call('profile',{listed:true},token);
+ await call('progress/remove',{},token);
+ assert.equal((await fetchPlayer()).progress,null);
+ await call('progress',summary,token);
  await revokeAll(owner,'RouteHost');
  await assert.rejects(report({session:randomUUID()}),{status:401});
  assert.equal((await board()).names.length,0);
+ assert.equal((await owner.query('SELECT * FROM hub.progress')).rows.length,0);
+ await erase(owner,'RouteHost');
+ await assert.rejects(issue(owner,'RouteHost',true),{status:409});
+ assert.equal((await owner.query('SELECT id FROM hub.match WHERE host_id IS NULL AND request_id IS NULL AND id=$1',[id])).rows.length,1);
+ assert.equal((await owner.query('SELECT * FROM hub.result WHERE match_id=$1',[id])).rows.length,1);
 }
 if(!process.env.HUB_INTEGRATION) test('Authenticated lifecycle, device isolation, idempotency, privacy, expiry, opt-in and reporting',async()=>{
  const db=await connect('local','write',{});

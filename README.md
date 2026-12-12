@@ -10,9 +10,9 @@ An unofficial, non-commercial project for the iOS 1.5.0 release.
 
 ## Community Hub development branch
 
-The [Community Hub](browser) includes a searchable player directory, profiles, match history, map rankings and optional public host reports. It starts with fictional data. This branch adds a PostgreSQL service and client integrations for testing. The downloads above do not upload data to the Hub. No public Hub is configured.
+The [Community Hub](browser) includes a searchable player directory, profiles, match history, map rankings and optional public host reports. It starts with fictional data. This branch adds a PostgreSQL service, a local HTTPS rehearsal, client integrations and an optional Windows save summary. The downloads above do not upload data to the Hub. No public Hub is configured.
 
-The [data audit](docs/community-data) covers what the original service exposes. Automatic reporting is limited to public lobby and match status. Scores and rounds still need a validated game data source.
+The [data audit](docs/community-data) covers what the original service exposes. Automatic reporting is limited to public lobby and match status. Per-match scores and rounds still need a validated game data source. Imported save counters stay separate.
 
 ## Game integration
 

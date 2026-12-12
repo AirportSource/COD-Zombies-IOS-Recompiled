@@ -37,9 +37,23 @@ export async function revokeAll(db,name){
     const p=await one(tx,'SELECT id FROM hub.player WHERE lower(name)=lower($1) FOR UPDATE',[name]);
     requireThat(p,404,'Unknown profile');
     await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[p.id]);
+    await tx.query('DELETE FROM hub.progress WHERE device_id IN (SELECT id FROM hub.device WHERE player_id=$1)',[p.id]);
     await tx.query('UPDATE hub.device SET revoked=now() WHERE player_id=$1 AND revoked IS NULL',[p.id]);
     await tx.query('UPDATE hub.player SET listed=false WHERE id=$1',[p.id]);
     await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE host_id=$1 AND state IN ('waiting','playing') AND source='reported'",[p.id]);
+  });
+}
+// Erase personal records while preserving the other participants' results.
+// Confirmed history is retained anonymously. Only the operator can erase.
+export async function erase(db,name){
+  requireThat(typeof name==='string'&&validName.test(name));
+  return db.transaction(async tx=>{
+    const p=await one(tx,'SELECT id FROM hub.player WHERE lower(name)=lower($1) FOR UPDATE',[name]);
+    requireThat(p,404,'Unknown profile');
+    await tx.query("DELETE FROM hub.seat WHERE match_id IN (SELECT id FROM hub.match WHERE host_id=$1)",[p.id]);
+    await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE host_id=$1 AND state IN ('waiting','playing')",[p.id]);
+    await tx.query("UPDATE hub.match SET host_id=NULL,device_id=NULL,request_id=NULL,fingerprint=NULL WHERE host_id=$1",[p.id]);
+    await tx.query('DELETE FROM hub.player WHERE id=$1',[p.id]);
   });
 }
 async function link(tx,b){
@@ -124,7 +138,7 @@ async function squad(tx,dev,path,b){
   if(path==='/api/seat'){
     fields(b,['id']);
     requireThat(typeof b.id==='string'&&uuid.test(b.id));
-    const host=await one(tx,"SELECT id FROM hub.match WHERE id=$1 AND device_id=$2 AND state='playing' AND mode='coop' AND last_seen>now()-interval '45 seconds' AND NOT assisted FOR UPDATE",[b.id,dev.id]);
+    const host=await one(tx,"SELECT id FROM hub.match WHERE id=$1 AND device_id=$2 AND source='reported' AND state='playing' AND mode='coop' AND last_seen>now()-interval '45 seconds' AND NOT assisted FOR UPDATE",[b.id,dev.id]);
     requireThat(host,403,'Active host required');
     const code=fresh();
     await tx.query('DELETE FROM hub.seat WHERE match_id=$1',[host.id]);
@@ -136,7 +150,7 @@ async function squad(tx,dev,path,b){
     requireThat(typeof b.code==='string'&&b.code.length===43);
     const seat=await one(tx,'DELETE FROM hub.seat WHERE digest=$1 AND expires>now() RETURNING match_id',[digest(b.code)]);
     requireThat(seat,403,'Invalid seat');
-    const m=await one(tx,"SELECT * FROM hub.match WHERE id=$1 AND state='playing' AND last_seen>now()-interval '45 seconds' AND NOT assisted FOR UPDATE",[seat.match_id]);
+    const m=await one(tx,"SELECT * FROM hub.match WHERE id=$1 AND source='reported' AND state='playing' AND last_seen>now()-interval '45 seconds' AND NOT assisted FOR UPDATE",[seat.match_id]);
     requireThat(m,409,'Session unavailable');
     const members=(await tx.query('SELECT player_id FROM hub.result WHERE match_id=$1',[m.id])).rows;
     requireThat(members.length<m.slots_used&&!members.some(p=>p.player_id===dev.player_id),409,'No seat available');
@@ -152,7 +166,21 @@ async function squad(tx,dev,path,b){
   await saveResult(tx,b.id,dev.player_id,stats(b.stats),true);
   return {id:b.id};
 }
-export const paths=new Set(['/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
+// Only accept these aggregate counters. No save files, achievement text,
+// names, session codes or inferred matches enter this table.
+export function validateProgress(b){
+  const keys=['kills','earned','spent','repairs','waves','dogs','shots','revives'];
+  fields(b,[...keys,'maps']);
+  requireThat(Array.isArray(b.maps)&&b.maps.length===4);
+  for(const key of keys)requireThat(integer(b[key],0,2147483647));
+  for(const map of b.maps){
+    fields(map,['kills','wave']);
+    requireThat(integer(map.kills,0,2147483647)&&integer(map.wave,0,10000));
+  }
+  requireThat(b.maps.reduce((n,m)=>n+m.kills,0)===b.kills);
+  return b;
+}
+export const paths=new Set(['/api/progress','/api/progress/remove','/api/me','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
 export async function submit(db,path,b,header){
   requireThat(paths.has(path),404,'Unknown path');
   return db.transaction(async tx=>{
@@ -160,6 +188,24 @@ export async function submit(db,path,b,header){
     requireThat(/^Bearer [\w-]{43}$/.test(header||''),401,'Device token required');
     const dev=await one(tx,'SELECT id,player_id FROM hub.device WHERE token_hash=$1 AND revoked IS NULL FOR UPDATE',[digest(header.slice(7))]);
     requireThat(dev,401,'Invalid device');
+    if(path==='/api/me'){
+      fields(b,[]);
+      const player=await one(tx,'SELECT name,listed FROM hub.player WHERE id=$1',[dev.player_id]);
+      const current=await one(tx,"SELECT id,request_id AS session,seq,state FROM hub.match WHERE device_id=$1 AND source='reported' AND state IN ('waiting','playing') AND last_seen>now()-interval '45 seconds'",[dev.id]);
+      return {...player,current:current??null};
+    }
+    if(path==='/api/progress'){
+      const payload=JSON.stringify(validateProgress(b));
+      await tx.query(`INSERT INTO hub.progress AS s (device_id,snapshot) VALUES($1,$2::jsonb)
+        ON CONFLICT(device_id) DO UPDATE SET snapshot=EXCLUDED.snapshot,captured=now()
+        WHERE s.snapshot IS DISTINCT FROM EXCLUDED.snapshot`,[dev.id,payload]);
+      return {stored:true};
+    }
+    if(path==='/api/progress/remove'){
+      fields(b,[]);
+      await tx.query('DELETE FROM hub.progress WHERE device_id=$1',[dev.id]);
+      return {removed:true};
+    }
     if(path==='/api/report')return report(tx,dev,b);
     if(path==='/api/profile'){
       fields(b,['listed']);requireThat(typeof b.listed==='boolean');
@@ -168,8 +214,9 @@ export async function submit(db,path,b,header){
     }
     if(path==='/api/unlink'){
       fields(b,[]);
+      await tx.query('DELETE FROM hub.progress WHERE device_id=$1',[dev.id]);
       await tx.query('UPDATE hub.device SET revoked=now() WHERE id=$1',[dev.id]);
-      await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE device_id=$1 AND state IN ('playing','waiting')",[dev.id]);
+      await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE device_id=$1 AND source='reported' AND state IN ('playing','waiting')",[dev.id]);
       return {revoked:true};
     }
     return squad(tx,dev,path,b);

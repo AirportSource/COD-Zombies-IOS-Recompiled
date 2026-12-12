@@ -44,6 +44,20 @@ test('Loopback service rejects foreign origins, oversized requests and expired t
     for(const filter of ['map=5','mode=any','map=0&map=1','source=demo','before=no','token=invalid']){
       assert.equal((await fetch(base+'/api/history?'+filter)).status,400);
     }
+    const get=path=>fetch(base+'/api/'+path);
+    for(const path of ['players?__proto__=x','board?compact=0','players?q=%25','leaderboard?sort=bad',
+                       'live?state=abandoned','player','players?page=-1','players?page=0&page=0']){
+      assert.equal((await get(path)).status,400);
+    }
+    const compact=await (await get('board?compact=1')).json();
+    assert.equal(compact.totals.waiting,1);
+    assert.ok(!compact.names&&!compact.records);
+    assert.equal((await (await get('players?q=xAMP')).json()).items[0].name,'Example');
+    assert.equal((await (await get('live?state=waiting')).json()).items.length,1);
+    assert.equal((await get('player?player=unknown')).status,404);
+    assert.equal((await post('me',{})).status,401);
+    assert.equal((await (await post('me',{},token)).json()).current.session,first.session);
+    assert.equal((await post('progress',{file:'private'},token)).status,400);
     assert.equal((await post('unlink',{},token)).status,200);
     assert.equal((await board()).matches.length,0);
     assert.equal((await post('profile',{listed:false},token)).status,401);

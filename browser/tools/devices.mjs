@@ -1,10 +1,11 @@
 // Run only in an operator shell. Never put the admin URL in the service environment.
 import pg from 'pg';
-import {issue, revokeAll, RequestError} from '../reports.mjs';
+import {issue, revokeAll, erase, RequestError} from '../reports.mjs';
 
 const [verb, name, ...extra] = process.argv.slice(2);
-if (!process.env.HUB_ADMIN_URL || !['create', 'link', 'revoke'].includes(verb) || !name || extra.length) {
-  console.error('Set HUB_ADMIN_URL and run node tools/devices.mjs create|link|revoke NAME');
+if (!process.env.HUB_ADMIN_URL || !['create', 'link', 'revoke', 'erase'].includes(verb) || !name ||
+    (verb==='erase' ? extra.length!==1||extra[0]!=='--confirm' : extra.length)) {
+  console.error('Set HUB_ADMIN_URL and run node tools/devices.mjs create|link|revoke NAME or erase NAME --confirm');
   process.exit(2);
 }
 const client = new pg.Client({
@@ -25,7 +26,10 @@ const db = {
 };
 try {
   await client.connect();
-  if (verb === 'revoke') {
+  if (verb === 'erase') {
+    await erase(db, name);
+    console.log('Profile, devices and personal stats erased. Hosted history anonymized.');
+  } else if (verb === 'revoke') {
     await revokeAll(db, name);
     console.log('Profile unlisted. All devices and outstanding codes revoked.');
   } else {

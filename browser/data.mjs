@@ -1,3 +1,4 @@
+import {directoryPage,livePage} from './directory.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 
@@ -13,6 +14,9 @@ export async function connect(mode, role='read', env=process.env) {
     if(!(await db.query("SELECT to_regclass('hub.device') AS t")).rows[0].t){
       await db.exec(await readFile(new URL('reporting.sql',import.meta.url),'utf8'));
     }
+    if(!(await db.query("SELECT to_regclass('hub.progress') AS t")).rows[0].t){
+      await db.exec(await readFile(new URL('operations.sql',import.meta.url),'utf8'));
+    }
     if(mode==='demo')await seed(db);
     return db;
   }
@@ -24,8 +28,10 @@ export async function connect(mode, role='read', env=process.env) {
   pool.on('error',()=>console.error('Database connection lost'));
   try{
     await pool.query(role==='read'?'SELECT name FROM hub.records LIMIT 0':'SELECT id FROM hub.device LIMIT 0');
-    const priv=await pool.query("SELECT has_table_privilege('hub.device','SELECT') AS secrets,has_schema_privilege('hub','CREATE') AS ddl");
-    if(priv.rows[0].ddl||(role==='read'&&priv.rows[0].secrets))throw Error('Use restricted hub roles');
+    await pool.query(role==='read'?'SELECT name FROM hub.public_progress,hub.listings LIMIT 0':'SELECT device_id FROM hub.progress LIMIT 0');
+    const priv=await pool.query("SELECT has_table_privilege('hub.device','SELECT') AS secrets,has_schema_privilege('hub','CREATE') AS ddl,has_table_privilege('hub.match','DELETE') AS destructive,has_column_privilege('hub.match','source','UPDATE') AS adjudicate,has_table_privilege('hub.match','SELECT') AS games,has_column_privilege('hub.match','state','UPDATE') AS reports");
+    const p=priv.rows[0];
+    if(p.ddl||p.destructive||p.adjudicate||(role==='read'?(p.secrets||p.games):(!p.reports||!p.secrets)))throw Error('Use restricted hub roles');
   }catch(error){await pool.end();throw error}
   return {
     query:(...args)=>pool.query(...args),
@@ -65,6 +71,11 @@ async function seed(db) {
       for(const i of people) await tx.query('INSERT INTO hub.result VALUES ($1,$2,$3,$4)',
         [id,ids[i],round?round*(4+rand(12)):0,solo||!round?0:rand(1+Math.floor(round/4))]);
     }
+    const example=randomUUID();
+    await tx.query("INSERT INTO hub.device(id,player_id,platform,token_hash) VALUES ($1,$2,'test',$3)",[example,ids[1],randomUUID()]);
+    const progress={kills:196,earned:21160,spent:14830,waves:18,shots:1520,dogs:8,repairs:18,revives:3,
+      maps:[{kills:45,wave:5},{kills:75,wave:7},{kills:56,wave:6},{kills:20,wave:3}]};
+    await tx.query('INSERT INTO hub.progress(device_id,snapshot) VALUES($1,$2)',[example,JSON.stringify(progress)]);
     await add(3,'playing',[1,6,9,13],24,1966);
     await add(0,'waiting',[4,11],0,92);
     await add(2,'playing',[7,3,10],16,1088);
@@ -96,11 +107,30 @@ export async function history(db,mode,params){
   const filter=["state='finished'",mode==='demo'?"source='demo'":"source<>'demo'"],values=[];
   function clause(sql,value){values.push(value);filter.push(sql.replace('?', '$'+values.length))}
   const player=params.get('player'),map=params.get('map'),cursor=params.get('before');
-  if(player)clause('members @> ?::jsonb',JSON.stringify([{name:player}]));
+  // Materialize this profile's membership once, even on a newly restored database
+  // where statistics for the public views may be missing.
+  if(player)clause('id = ANY(ARRAY(SELECT match_id FROM hub.public_members WHERE lower(name)=lower(?)))',player);
   if(map)clause('map=?',Number(map));
   if(params.get('mode'))clause('mode=?',params.get('mode'));
   if(params.get('source'))clause('source=?',params.get('source'));
-  if(cursor)clause('(ended,id)<(SELECT ended,id FROM hub.public_board WHERE id=? AND state=\'finished\')',cursor);
-  const {rows}=await db.query('SELECT * FROM hub.public_board WHERE '+filter.join(' AND ')+' ORDER BY ended DESC,id DESC LIMIT 25',values);
+  if(cursor)clause('(ended,id)<(SELECT ended,id FROM hub.listings WHERE id=? AND state=\'finished\')',cursor);
+  const {rows}=await db.query(`WITH chosen AS MATERIALIZED (
+      SELECT * FROM hub.listings WHERE `+filter.join(' AND ')+` ORDER BY ended DESC,id DESC LIMIT 25
+    ) SELECT c.*,coalesce((SELECT jsonb_agg((to_jsonb(p)-'match_id') ORDER BY p.name)
+                            FROM hub.public_members p WHERE p.match_id=c.id),'[]'::jsonb) AS members
+    FROM chosen c ORDER BY ended DESC,id DESC`,values);
   return {matches:rows.slice(0,24),before:rows.length>24?rows[23].id:null};
+}
+
+export async function overview(db,mode){
+  if(mode==='demo') await db.query("UPDATE hub.match SET last_seen=now() WHERE source='demo' AND state IN ('waiting','playing')");
+
+  const src=mode==='demo'?"source='demo'":"source<>'demo'";
+  const active=await livePage(db,mode,{});
+  const totals=(await db.query(`SELECT count(*) FILTER(WHERE state='playing')::integer AS playing,
+      count(*) FILTER(WHERE state='waiting')::integer AS waiting,coalesce(sum(players),0)::integer AS players
+      FROM hub.listings WHERE state IN ('playing','waiting') AND `+src)).rows[0];
+  const top=await directoryPage(db,mode,'/api/leaderboard',{sort:'round'});
+  return {demo:mode==='demo',local:mode==='local',updated:new Date().toISOString(),maps,
+      matches:active.items,totals,leaders:top.items.slice(0,6)};
 }

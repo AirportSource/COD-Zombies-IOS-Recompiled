@@ -1,11 +1,15 @@
 import http from 'node:http';
 import {isIP} from 'node:net';
 import {readFile} from 'node:fs/promises';
-import {connect,publicData,history} from './data.mjs';
+import {connect,publicData,history,overview} from './data.mjs';
+import {parseFilters,endpoints,directoryPage,livePage} from './directory.mjs';
 import {paths,RequestError,submit,sweep,issue} from './reports.mjs';
 
-const port=Number(process.env.PORT||4387);
 const mode=process.env.HUB_MODE||'demo';
+const port=Number(process.env.PORT||(mode==='demo'?4388:4387));
+if(process.env.HUB_ADMIN_URL||process.env.HUB_TEST_URL)throw Error('Remove operator credentials from the server environment');
+if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');
+// Fail before binding if either credential is missing or overprivileged.
 const db=await connect(mode);
 const writer=mode==='demo'?null:mode==='local'?db:await connect(mode,'write');
 const origin=process.env.HUB_ORIGIN;
@@ -23,19 +27,25 @@ for(const name of ['index.html','app.js','style.css','art/night.png',
 }
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',
  png:'image/png',ttf:'font/ttf',svg:'image/svg+xml',txt:'text/plain; charset=utf-8'};
-let until=0,cached,loading,version=0;
-async function query() {
-  if(Date.now()<until)return cached;
-  const stamp=version;
-  if(!loading){
-    const job=publicData(db,mode).then(v=>{
-      const text=JSON.stringify(v);
-      if(version===stamp){cached=text;until=Date.now()+2500}
-      return text;
-    }).finally(()=>{if(loading===job)loading=null});
-    loading=job;
-  }
-  return loading;
+// Coalesce simultaneous requests. Only the two unfiltered boards are cached.
+// Never cache personal endpoints or record caller-controlled query strings.
+const boards=new Map();
+async function query(compact){
+  const cached=boards.get(compact);
+  if(cached&&cached.until>Date.now())return cached.job;
+  const entry={until:Date.now()+2500};
+  entry.job=(compact?overview:publicData)(db,mode).then(JSON.stringify).catch(err=>{
+    if(boards.get(compact)===entry)boards.delete(compact);
+    throw err;
+  });
+  boards.set(compact,entry);
+  return entry.job;
+}
+let pending=0;
+async function bounded(fn){
+  if(pending>=48)throw new RequestError(503,'Busy. Try again shortly');
+  pending++;
+  try{return await fn()}finally{pending--}
 }
 const budgets=new Map();
 function accept(req,kind,limit){
@@ -49,9 +59,13 @@ function accept(req,kind,limit){
   }
   if(++bucket.count>limit)throw new RequestError(429,'Retry later');
 }
+let sweeping=false;
 const timer=setInterval(async()=>{
   for(const [key,bucket] of budgets)if(Date.now()>=bucket.end)budgets.delete(key);
-  if(writer)try{await sweep(writer)}catch{console.error('Session expiry failed')}
+  if(writer&&!sweeping){
+    sweeping=true;
+    try{await sweep(writer)}catch{console.error('Session expiry failed')}finally{sweeping=false}
+  }
 },15000).unref();
 async function body(req){
   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type']||''))throw new RequestError(415,'JSON required');
@@ -78,8 +92,9 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
       if(req.headers.origin&&req.headers.origin!==(origin||'http://'+req.headers.host))throw new RequestError(403,'Unknown origin');
       if(params.size)throw new RequestError(400,'Use a JSON body');
       accept(req,path==='/api/link'?'pair':'post',path==='/api/link'?10:150);
-      const result=await submit(writer,path,await body(req),req.headers.authorization);
-      version++;until=0;loading=null;
+      const input=await body(req);
+      const result=await bounded(()=>submit(writer,path,input,req.headers.authorization));
+      if(!['/api/me','/api/seat','/api/progress','/api/progress/remove'].includes(path))boards.clear();
       return json(200,result);
     }
     if(!['GET','HEAD'].includes(req.method))return end(405,types.txt,'Method unavailable');
@@ -90,27 +105,34 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
     }
     accept(req,'read',180);
     if(path==='/healthz'){
-      await db.query('SELECT 1');
-      if(writer)await writer.query('SELECT 1');
+      await bounded(async()=>{
+        await db.query('SELECT name FROM hub.public_progress,hub.listings LIMIT 0');
+        if(writer)await writer.query('SELECT device_id FROM hub.progress LIMIT 0');
+      });
       return json(200,{ok:true});
     }
-    if(path==='/api/board')return end(200,'application/json',await query());
-    if(path==='/api/history'){
-      for(const [key,value] of params){
-        const patterns=new Map([['map',/^[0-3]$/],['player',/^[A-Za-z0-9_-]{2,30}$/],
-          ['mode',/^(solo|coop)$/],['source',/^(reported|confirmed)$/],['before',/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/]]);
-        if(params.getAll(key).length!==1||!patterns.get(key)?.test(value))throw new RequestError(400,'Invalid history filter');
-      }
-      return json(200,await history(db,mode,params));
+    if(endpoints.has(path)){
+      const f=parseFilters(path,params);
+      if(path==='/api/board')return end(200,'application/json',await query(f.compact==='1'));
+      return json(200,await bounded(()=>{
+        if(path==='/api/history')return history(db,mode,params);
+        if(path==='/api/live')return livePage(db,mode,f);
+        return directoryPage(db,mode,path,f);
+      }));
     }
     end(404,types.txt,'Not found');
   }catch(e){
-    if(e instanceof RequestError)return json(e.status,{error:e.message});
+    if(e instanceof RequestError){
+      if(e.status===429||e.status===503)res.setHeader('Retry-After',e.status===429?'60':'5');
+      return json(e.status,{error:e.message});
+    }
     if(e.code==='23505')return json(409,{error:'Conflicting update'});
     console.error('Request failed',e.code||'internal');
     return json(503,{error:'Data unavailable'});
   }
 });
+server.setTimeout(15000,socket=>socket.destroy());
+server.maxHeadersCount=60;
 server.listen(port,'127.0.0.1',()=>console.log('Community hub ('+mode+') http://127.0.0.1:'+port));
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
   clearInterval(timer);

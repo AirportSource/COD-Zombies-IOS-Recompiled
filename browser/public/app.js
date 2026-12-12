@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const screen=$('#screen'), find=$('#find'), info=$('#info');
-let db, page='overview', filter=-1, state='any', sort='round', query='', limit=24, offset=0, busy=false;
+let db, page='overview', filter=-1, state='any', sort='round', query='', offset=0;
 const icons={
   search:'M17 17l5 5 M19 10.5A8.5 8.5 0 1 1 2 10.5a8.5 8.5 0 1 1 17 0',
   live:'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6.9 6.9a7.3 7.3 0 0 0 0 10.2M17 7a7 7 0 0 1 0 10M4 4a11.5 11.5 0 0 0 0 16M20 4a11.5 11.5 0 0 1 0 16',
@@ -38,64 +38,109 @@ function art(i){
 }
 const metric=(i,value,text)=>'<div class="metric">'+icon(i)+'<div><strong>'+value+'</strong><span>'+text+'</span></div></div>';
 const status=m=>'<span class="state '+m.state+'">'+(m.state==='waiting'?'Waiting':m.round?'Round '+m.round:m.ended?'Finished':'Playing')+'</span>';
-const live=()=>db.matches.filter(m=>m.state!=='finished');
-const records=()=>db.matches.filter(m=>m.state==='finished');
-let boardType='reported',gameMode='all',older=[],before='',loadingOlder=false;
+let boardType='reported',gameMode='all';
+let rows=[],games=[],detail=null,next=null,morePending=false,serial=0,lookupSerial=0;
+let loading=false,searchTimer,lookupTimer;
 const value=n=>n==null?'–':fmt(n);
 const byName=()=>boardType==='confirmed'?'Confirmed':'Reported';
 const boardControls=()=>db.demo?'':'<div class="scope">'+tabs('source',[['reported','Reported'],['confirmed','Confirmed']],boardType)+tabs('mode',[['all','All modes'],['solo','Solo'],['coop','Co-op']],gameMode)+'</div>';
-function directory(map=-1) {
-  const people=new Map();
-  function get(name){
-    if(!people.has(name))people.set(name,{name,round:0,map:0,kills:null,revives:null,score:null,headshots:null,count:0,seconds:0,online:false});
-    return people.get(name);
-  }
-  for(const name of db.names)get(name);
-  for(const m of db.matches)if(!m.ended)for(const member of m.members)get(member.name).online=true;
-  for(const r of db.records){
-    if(!db.demo&&r.source!==boardType||map!==-1&&r.map!==map||gameMode!=='all'&&gameMode!==r.mode)continue;
-    const p=get(r.name);
-    if((r.round||0)>p.round){p.round=r.round;p.map=r.map}
-    for(const k of ['kills','revives','headshots','score','seconds','count'])if(r[k]!=null)p[k]=(p[k]??0)+Number(r[k]);
-  }
-  return [...people.values()];
+const cleanQuery=text=>/^[A-Za-z0-9_-]{0,30}$/.test(text.trim());
+const alive=p=>db.matches.some(m=>m.members.some(a=>a.name===p.name));
+function choices(){
+ const f={};
+ if(!db.demo)f.source=boardType;
+ if(gameMode!=='all')f.mode=gameMode;
+ if(filter!==-1)f.map=filter;
+ return f;
 }
-function historyKey(){
- if(page.startsWith('player/'))return 'player='+encodeURIComponent(page.slice(7))+
-   (db.demo?'':'&source='+boardType)+(gameMode==='all'?'':'&mode='+gameMode);
- if(page==='matches'&&state==='finished')return filter<0?'':'map='+filter;
- return null;
+async function request(path,args={}){
+ const params=new URLSearchParams(args);
+ const res=await fetch('/api/'+path+(params.size?'?'+params:''),{signal:AbortSignal.timeout(8000)});
+ if(!res.ok)throw Object.assign(new Error(),{status:res.status});
+ return res.json();
 }
-async function loadOlder(){
- const key=historyKey();
- if(key==null||loadingOlder)return;
- loadingOlder=true;
+function moreButton(){
+ return next==null?'':'<button class="morebtn" id="more">'+(morePending?'Loading…':'Show more')+'</button>';
+}
+function unique(values,key){return Array.from(new Map(values.map(v=>[v[key],v])).values())}
+async function readView(append=false){
+ const id=++serial;
+ if(append)morePending=true;
+ else {morePending=false;loading=true}
+ const cursor=append?next:null;
  try{
-  const args=new URLSearchParams(key);
-  if(before)args.set('before',before);
-  const res=await fetch('/api/history?'+args,{signal:AbortSignal.timeout(8000)});
-  if(!res.ok)throw Error();
-  const data=await res.json();
-  if(key!==historyKey())return;
-  const seen=new Set(db.matches.concat(older).map(m=>m.id));
-  older.push(...data.matches.filter(m=>!seen.has(m.id)));
-  before=data.before;
-  limit+=24;
-  render();
- }catch{$('#notice').textContent='Older matches unavailable. Try again.'}
- finally{loadingOlder=false}
+  let players=[],matches=[],extra=null,after=null;
+  if(page==='rankings'||page==='players'){
+    const f=choices();
+    if(page==='players'&&query.trim())f.q=query.trim();
+    if(page==='rankings')f.sort=sort;
+    if(cursor!=null)f.page=cursor;
+    if(page==='rankings'||cleanQuery(query)){
+      const data=await request(page==='players'?'players':'leaderboard',f);
+      players=data.items;after=data.next;
+    }
+  }else if(page.startsWith('player/')||page==='matches'&&state==='finished'){
+    const f=page==='matches'?{}:choices();
+    if(filter!==-1)f.map=filter;
+    if(page.startsWith('player/')){
+      const name=page.slice(7);
+      if(!/^[a-zA-Z0-9_-]{2,30}$/.test(name))throw Object.assign(new Error(),{status:404});
+      extra=append?detail:await request('player',{...f,player:name});
+      f.player=extra.person.name;
+    }
+    if(cursor)f.before=cursor;
+    const data=await request('history',f);
+    matches=data.matches;after=data.before;
+  }else if(page==='matches'||filter!==-1){
+    const f={};
+    if(state!=='any')f.state=state;
+    if(filter!==-1)f.map=filter;
+    if(cursor!=null)f.page=cursor;
+    const data=await request('live',f);
+    matches=data.items;after=data.next;
+  }else matches=db.matches;
+  if(id!==serial)return;
+  detail=extra;
+  rows=append?unique(rows.concat(players),'name'):players;
+  games=append?unique(games.concat(matches),'id'):matches;
+  next=after;
+  $('#notice').textContent='';
+ }catch(e){
+   if(id!==serial)return;
+   if(e.status!==404)$('#notice').textContent='Data unavailable. Refresh to retry.';
+   if(!append){rows=[];games=[];next=null;detail=null}
+ }finally{
+   if(id===serial){
+     morePending=loading=false;
+     render();
+     if(info.open&&info.dataset.match)match(info.dataset.match);
+   }
+ }
 }
-function historyButton(list){
- if(list.length>limit)return buttonMore(list.length);
- if(!db.limited||before===null)return '';
- if(!before&&list.length)before=list.at(-1).id;
- return '<button class="morebtn" id="older">Load older matches</button>';
+function reload(){
+ clearTimeout(searchTimer);
+ serial++;rows=[];games=[];detail=null;next=null;loading=true;
+ render();readView();
 }
-const rankings=()=>directory(filter).filter(p=>p.count&&(sort==='round'?p.round>0:p[sort]!=null)).sort((a,b)=>b[sort]-a[sort]||b.round-a.round||b.kills-a.kills||a.name.localeCompare(b.name));
+function progressPanel(progress){
+ if(!progress)return '';
+ const {snapshot:p,platform,captured}=progress;
+ const device=({windows:'Windows',arm32:'Android ARM32',arm64:'Android ARM64',test:'Test device'})[platform];
+ const counter=(name,n)=>'<div><strong>'+fmt(n)+'</strong><span>'+name+'</span></div>';
+ return '<section class="saved"><div class="section-title"><h2>Save progress</h2><span class="tag">'+(db.demo?'Demo':'Imported')+'</span></div>'+
+  '<div class="panel"><div class="summary">'+counter('Zombies killed',p.kills)+counter('Points earned',p.earned)+
+  counter('Waves survived',p.waves)+counter('Repairs',p.repairs)+'</div>'+
+  '<div class="savegrid"><span>Map</span><span>Kills</span><span>Wave reached</span></div>'+
+  p.maps.map((m,i)=>'<div class="savegrid"><b>'+db.maps[i]+'</b><span>'+fmt(m.kills)+'</span><span>'+fmt(m.wave)+'</span></div>').join('')+
+  '<p>'+device+' · '+new Date(captured).toLocaleDateString()+' · '+(db.demo?'Fictional save.':'Latest shared save.')+' Excluded from match history and rankings.</p></div></section>';
+}
 function person(p,i,full=false){
+  const scoring=full&&['score','headshots'].includes(sort);
+  const number=scoring?p[sort]:p.kills;
+  const label=scoring?(sort==='score'?'Score':'Headshots'):'Kills';
   const rank=i>0?'<span class="rank '+(['','gold','silver','bronze'][i]||'')+'">'+i+'</span>':'';
-  return '<a class="person" href="'+profile(p.name)+'">'+rank+avatar(p.name)+'<span class="grow"><b>'+esc(p.name)+'</b><small>'+(i&&p.count?(p.round?db.maps[p.map]:p.count+' matches'):p.online?'In a live session':p.count+' matches')+'</small></span>'+
-    (full?'<span class="num '+(sort==='count'?'':'optional')+'">'+fmt(p.count)+'<small>Matches</small></span><span class="num '+(['count','revives'].includes(sort)?'optional':'')+'">'+value(p.kills)+'<small>Kills</small></span><span class="num '+(sort==='revives'?'':'optional')+'">'+value(p.revives)+'<small>Revives</small></span>':'')+
+  return '<a class="person" href="'+profile(p.name)+'">'+rank+avatar(p.name)+'<span class="grow"><b>'+esc(p.name)+'</b><small>'+(i&&p.count?(p.round?db.maps[p.map]:p.count+' matches'):alive(p)?'In a live session':p.count+' matches')+'</small></span>'+
+    (full?'<span class="num '+(sort==='count'?'':'optional')+'">'+fmt(p.count)+'<small>Matches</small></span><span class="num '+(['count','revives'].includes(sort)?'optional':'')+'">'+value(number)+'<small>'+label+'</small></span><span class="num '+(sort==='revives'?'':'optional')+'">'+value(p.revives)+'<small>Revives</small></span>':'')+
     '<span class="points" title="Best round"><img src="/art/mark.svg" alt="Best round">'+(p.round||'–')+'</span></a>';
 }
 function table(games,finished=false){
@@ -107,13 +152,11 @@ const tabs=(key,choices,selected)=>'<div class="tabs">'+choices.map(([val,label]
 const maps=()=>'<select id="maps" aria-label="Filter by map">'+['All maps',...db.maps].map((s,i)=>'<option value="'+(i-1)+'" '+(i-1===filter?'selected':'')+'>'+s+'</option>').join('')+'</select>';
 const refresh=()=>'<button class="refresh" aria-label="Refresh matches" title="Refresh matches">'+icon('update')+'</button>';
 const more=(url,title)=>'<a class="more" href="#'+url+'">'+title+icon('arrow')+'</a>';
-const updated=()=>'<div class="tabfoot"><span id="asof">Updated '+new Date(db.updated).toLocaleTimeString('en-GB')+'</span><span>Refreshes every 20s</span></div>';
+const updated=()=>'<div class="tabfoot"><span id="asof">Updated '+new Date(db.updated).toLocaleTimeString('en-GB')+'</span><span>'+(games.length>24?'Refresh for new results':'Refreshes every 20s')+'</span></div>';
 function overview(){
-  const all=live(), active=all.filter(m=>m.state==='playing');
-  const games=all.filter(m=>filter<0||m.map===filter);
-  const people=directory().filter(p=>p.count&&p.round).sort((a,b)=>b.round-a.round||b.kills-a.kills);
+  const people=db.leaders;
   return '<div class="hero"><div class="wrap"><div class="eyebrow">Zombies Recompiled</div><h1>Community hub</h1><div class="metrics">'+
-    metric('users',fmt(all.reduce((s,m)=>s+m.players,0)),'Players in sessions')+metric('live',active.length,'Active matches')+metric('session',all.length-active.length,'Open lobbies')+
+    metric('users',fmt(db.totals.players),'Players in sessions')+metric('live',db.totals.playing,'Active matches')+metric('session',db.totals.waiting,'Open lobbies')+
     '</div></div></div><div class="grid wrap content"><section><div class="section-title"><h2>'+icon('live')+'Live matches</h2><div>'+maps()+refresh()+'</div></div>'+table(games.slice(0,6))+
     (games.length>6?more('matches','View all matches'):'')+updated()+'</section>'+
     '<aside><div class="section-title listtitle"><h2>'+icon('trophy')+'Top survivors</h2><span class="tag">'+(db.demo?'Best round':byName()+' rounds')+'</span></div><div class="panel">'+
@@ -121,34 +164,30 @@ function overview(){
 }
 const searchBox=(id,val='')=>'<label class="searchbar">'+icon('search')+'<input autocomplete="off" type="search" aria-label="Player name" id="'+id+'" placeholder="Search by player name" value="'+esc(val)+'"></label>';
 const heading=(label,name)=>'<div class="eyebrow">'+label+'</div><h1>'+esc(name)+'</h1>';
-function buttonMore(count){return count>limit?'<button class="morebtn" id="more">Show more ('+(count-limit)+' left)</button>':''}
-function resultList(term,compact=false){
-  const found=directory().filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
-  return found.length?found.slice(0,compact?9:limit).map(p=>person(p,0,!compact)).join('')+(compact?'':buttonMore(found.length)):'<div class="empty">No public players found.</div>';
+function resultList(found,compact=false){
+  return found.length?found.slice(0,compact?9:found.length).map(p=>person(p,0,!compact)).join('')+(compact?'':moreButton()):'<div class="empty">'+(loading?'Loading…':'No public players found.')+'</div>';
 }
 function view(){
  if(page==='overview')return overview();
  if(page==='matches'){
-  const list=db.matches.concat(older).filter(m=>(filter<0||m.map===filter)&&(state==='any'?m.state!=='finished':state===m.state));
   return heading('Session browser','Matches')+'<div class="section-title">'+tabs('state',[['any','All live'],['waiting','Waiting'],['playing','In progress'],['finished','Finished']],state)+'<div>'+maps()+refresh()+'</div></div>'+
-    table(list.slice(0,limit),state==='finished')+(state==='finished'?historyButton(list):buttonMore(list.length))+updated();
+    (loading?'<div class="panel empty">Loading…</div>':table(games,state==='finished')+moreButton())+updated();
  }
  if(page==='rankings'){
-  const list=rankings();
-  return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches']],sort)+maps()+'</div><div class="panel statgrid">'+
-   (list.slice(0,limit).map((p,i)=>person(p,i+1,true)).join('')||'<div class="empty">No ranked results found.</div>')+buttonMore(list.length)+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':boardType==='confirmed'?'Confirmed by an independent source.':'Self-reported results, not verified records.')+' Missing values are excluded from that ranking.</div>';
+  const list=rows;
+  return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title rankfilters">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches'],['score','Score'],['headshots','Headshots']],sort)+maps()+'</div><div class="panel statgrid">'+
+   (list.map((p,i)=>person(p,i+1,true)).join('')||'<div class="empty">'+(loading?'Loading…':'No ranked results found.')+'</div>')+moreButton()+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':boardType==='confirmed'?'Confirmed by an independent source.':'Self-reported results, not verified records.')+' Missing values are excluded from that ranking.</div>';
  }
- if(page==='players')return heading('Community directory','Players')+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(query)+'</div>';
+ if(page==='players')return heading('Community directory','Players')+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(rows)+'</div>';
  if(page.startsWith('player/')){
-  const p=directory().find(p=>profile(p.name)==='#'+page);
+  const p=detail?.person;
   let link='<a class="link" href="#players">'+icon('back')+' Player directory</a><br>';
+  if(loading)return link+'<div class="empty">Loading…</div>';
   if(!p)return link+'<div class="empty">This profile is unavailable.</div>';
-  const plays=db.matches.concat(older).filter(m=>m.members.some(a=>a.name===p.name));
-  const finished=plays.filter(m=>m.ended&&(db.demo||m.source===boardType)&&(gameMode==='all'||gameMode===m.mode));
-  const active=plays.filter(m=>!m.ended&&(gameMode==='all'||gameMode===m.mode));
-  return link+heading('Player profile',p.name)+boardControls()+'<div class="metrics">'+metric('trophy',p.round||'–','Best round')+metric('session',p.count,'Matches')+metric('skull',value(p.kills),'Kills')+metric('users',value(p.revives),'Revives')+metric('session',value(p.score),'Score')+metric('skull',value(p.headshots),'Headshots')+metric('clock',(p.seconds/3600).toFixed(1)+'h','Time played')+'</div>'+
+  const finished=games,active=detail.live;
+  return link+heading('Player profile',p.name)+boardControls()+'<div class="section-title"><h2>Match totals</h2>'+maps()+'</div><div class="metrics">'+metric('trophy',p.round||'–','Best round')+metric('session',p.count,'Matches')+metric('skull',value(p.kills),'Kills')+metric('users',value(p.revives),'Revives')+metric('session',value(p.score),'Score')+metric('skull',value(p.headshots),'Headshots')+metric('clock',(p.seconds/3600).toFixed(1)+'h','Time played')+'</div>'+
     (active.length?'<div class="section-title"><h2>Live now</h2></div>'+table(active)+'<br>':'')+'<div class="section-title"><h2>Match history</h2></div>'+
-    (finished.length?table(finished.slice(0,limit),true)+historyButton(finished):historyButton(finished)||'<p>No finished matches.</p>');
+    (finished.length?table(finished,true)+moreButton():'<p>No finished matches.</p>')+progressPanel(detail.progress);
  }
  return overview();
 }
@@ -170,8 +209,8 @@ function route(){
  find.close();info.close();
  const p=location.hash.slice(1);
  page=['matches','players','rankings'].includes(p)||p.startsWith('player/')?p:'overview';
- older=[];before='';gameMode='all';if(page==='overview')boardType='reported';filter=-1;state='any';sort='round';query='';limit=24;
- render();window.scrollTo(0,0);
+ gameMode='all';if(page==='overview')boardType='reported';filter=-1;state='any';sort='round';query='';
+ if(db)reload();window.scrollTo(0,0);
 }
 function modal(dialog,title,body){
  dialog.querySelector('.modal').innerHTML='<div class="section-title"><h2>'+esc(title)+'</h2><button class="close" aria-label="Close">'+icon('close')+'</button></div>'+body;
@@ -179,13 +218,24 @@ function modal(dialog,title,body){
 }
 function openSearch(){
  if(!db||info.open)return;
- modal(find,'Find a player',searchBox('lookup')+'<div class="listing">'+resultList('',true)+'</div>');
- $('#lookup').focus();
+ modal(find,'Find a player',searchBox('lookup')+'<div class="listing"><div class="empty">Loading…</div></div>');
+ $('#lookup').focus();lookup('');
+}
+async function lookup(term){
+ const id=++lookupSerial;
+ const put=text=>{if(id===lookupSerial&&find.open)$('#find .listing').innerHTML=text};
+ if(!cleanQuery(term))return put('<div class="empty">No public players found.</div>');
+ try{
+   const data=await request('players',{...(!db.demo?{source:boardType}:{}),...(term.trim()?{q:term.trim()}:{})});
+   put(resultList(data.items,true));
+ }catch{put('<div class="empty">Search unavailable</div>')}
 }
 function match(id){
- const m=db.matches.concat(older).find(g=>g.id===id);
+ const m=games.concat(detail?.live||[],db.matches).find(g=>g.id===id);
  if(!m)return modal(info,'Session unavailable','<p>This session is no longer listed.</p>');
- const people=m.members.map(a=>'<a class="person" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+(m.state==='waiting'?'':'<span>'+value(a.kills)+' kills · '+value(a.revives)+' revives</span>')+icon('next')+'</a>').join('');
+ const line=a=>[['kills','kills'],['revives','revives'],['headshots','headshots'],['score','points']]
+   .filter(([k])=>a[k]!=null).map(([k,label])=>value(a[k])+' '+label).join(' · ')||'Result pending';
+ const people=m.members.map(a=>'<a class="person" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+(m.state==='waiting'?'':'<span class="scoreline">'+line(a)+'</span>')+icon('next')+'</a>').join('');
  const anon=m.players-m.members.length;
  const note=m.state==='waiting'?(db.demo?'This is a demo lobby. It cannot be joined.':'Open the in-game server browser to check availability before joining.'):m.ended?'Finished · '+new Date(m.ended).toLocaleString():'In progress · Joining is closed';
  modal(info,db.maps[m.map],art(m.map)+'<div class="line">'+status(m)+'<span>'+m.players+'/'+m.capacity+' players · <span '+(m.ended?'':'data-start="'+m.started+'"')+'>'+time((m.ended?Date.parse(m.ended):now())-Date.parse(m.started))+'</span></span></div>'+
@@ -196,32 +246,26 @@ function about(){
  modal(info,'About the data',(db.demo?'<p><strong>Local demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
   '<p>Only public sessions and opted-in player names appear here. A waiting lobby has open slots. An active match has already started.</p>'+
   '<p>Sessions expire after 45 seconds without an update. A missing session does not count as a finished game.</p>'+
-  '<p>Reported totals come from participants. Confirmed records require independent validation. A dash means no value was supplied. Player counts include unlisted squad members.</p>');
+  '<p>Save progress uses an optional snapshot from a linked device. It is separate from results and never affects rankings.</p><p>Reported totals come from participants. Confirmed records require independent validation. A dash means no value was supplied. Player counts include unlisted squad members.</p>');
 }
+let refreshing=false;
 async function load(){
- if(busy)return;
- busy=true;
+ if(refreshing)return;
+ refreshing=true;
+ const nowId=serial;
  const button=$('.refresh');
  if(button)button.disabled=true;
  try{
-  const res=await fetch('/api/board',{signal:AbortSignal.timeout(8000)});
-  if(!res.ok)throw Error();
-  const next=await res.json();
-  if(db&&older.length){
-    const visible=new Set(next.names),ids=new Set(next.matches.map(m=>m.id));
-    older=older.filter(m=>!ids.has(m.id));
-    for(const m of older){if(!visible.has(m.host))m.host=null;m.members=m.members.filter(p=>visible.has(p.name))}
-  }
-  db=next;offset=Date.parse(db.updated)-Date.now();
+  const fresh=await request('board',{compact:1});
+  db=fresh;offset=Date.parse(db.updated)-Date.now();
   $('#source').classList.toggle('live',!db.demo);
   $('#source').innerHTML=db.demo?icon('test')+' Demo data':db.local?'Local hub':'Live reports';
-  $('#notice').textContent=db.statsLimited?'Directory limit reached. Rankings may be incomplete.':db.limited?'The board shows 500 recent sessions. Older results are available in history.':'';
-  render();
-  if(info.open&&info.dataset.match)match(info.dataset.match);
+  $('#notice').textContent='';
+  if(nowId===serial)await readView();
  }catch{
   $('#notice').textContent='Data unavailable. '+(db?'Showing the last successful update.':'Retrying shortly.');
   if(!db)screen.innerHTML='<div class="loading">Try again '+refresh()+'</div>';
- }finally{busy=false;if(button)button.disabled=false}
+ }finally{refreshing=false;if(button)button.disabled=false}
 }
 $('#search').innerHTML=icon('search')+'<span>Find a player</span><kbd>/</kbd>';
 $('#search').onclick=openSearch;
@@ -232,26 +276,40 @@ for(const el of [info,find]){
  el.addEventListener('close',()=>delete el.dataset.match);
 }
 document.addEventListener('input',e=>{
- if(e.target.id==='query'){query=e.target.value;limit=24;$('#results').innerHTML=resultList(query)}
- if(e.target.id==='lookup')$('#find .listing').innerHTML=resultList(e.target.value,true);
+ if(e.target.id==='query'){
+   query=e.target.value;serial++;clearTimeout(searchTimer);
+   $('#results').innerHTML='<div class="empty">Searching…</div>';
+   searchTimer=setTimeout(()=>readView(),160);
+ }
+ if(e.target.id==='lookup'){
+   const term=e.target.value;lookupSerial++;clearTimeout(lookupTimer);
+   $('#find .listing').innerHTML='<div class="empty">Searching…</div>';
+   lookupTimer=setTimeout(()=>lookup(term),140);
+ }
 });
-document.addEventListener('change',e=>{if(e.target.id==='maps'){older=[];before='';filter=Number(e.target.value);limit=24;render()}});
+document.addEventListener('change',e=>{
+ if(e.target.id==='maps'){filter=Number(e.target.value);reload()}
+});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b||!db&&!b.matches('.refresh'))return;
  if(b.matches('.refresh'))return load();
  if(b.dataset.match){info.dataset.match=b.dataset.match;return match(b.dataset.match)}
- if(b.id==='older')return loadOlder();
- if(b.dataset.source){boardType=b.dataset.source;limit=24;older=[];before=''}
- else if(b.dataset.mode){gameMode=b.dataset.mode;limit=24;older=[];before=''}
- else if(b.dataset.state){older=[];before='';state=b.dataset.state;limit=24}
- else if(b.dataset.sort){sort=b.dataset.sort;limit=24}
- else if(b.id==='more')limit+=24;
+ if(b.id==='more'){
+   if(!morePending&&next!=null){b.disabled=true;readView(true)}
+   return;
+ }
+ if(b.dataset.source)boardType=b.dataset.source;
+ else if(b.dataset.mode)gameMode=b.dataset.mode;
+ else if(b.dataset.state)state=b.dataset.state;
+ else if(b.dataset.sort)sort=b.dataset.sort;
  else return;
- render();
+ reload();
 });
 window.addEventListener('hashchange',route);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
-setInterval(()=>{if(!document.hidden)load()},20000);
+setInterval(()=>{
+ if(!document.hidden&&!morePending&&!loading&&!find.open&&rows.length<=24&&games.length<=24&&!document.activeElement?.matches('input,select'))load();
+},20000);
 setInterval(()=>document.querySelectorAll('[data-start]').forEach(el=>{el.textContent=time(now()-Date.parse(el.dataset.start))}),1000);
 route();load();
