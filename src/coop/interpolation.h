@@ -98,13 +98,57 @@ static inline void coop_step(CoopTrack *s,uint32_t now,float x,float z){
     }
     s->x+=sx;s->z+=sz;
 }
-static inline void coop_render(CoopTrack *s,uint32_t now,float x,float z,
-                               float tx,float tz,int *ox,int *oz){
+static inline void coop_target(CoopTrack *s,uint32_t now,float x,float z,float tx,float tz){
     /* Ignore an uninitialized network target or a stale target after a warp. */
     float d2=(x-tx)*(x-tx)+(z-tz)*(z-tz);
     if(d2>1800.f*1800.f||(!tx&&!tz&&d2>256.f*256.f)){
         tx=x;tz=z;
     }
     coop_step(s,now,tx,tz);
+}
+static inline void coop_offset(const CoopTrack *s,float x,float z,int *ox,int *oz){
     *ox=(int)lroundf(s->x-x);*oz=(int)lroundf(s->z-z);
+}
+static inline void coop_render(CoopTrack *s,uint32_t now,float x,float z,
+                               float tx,float tz,int *ox,int *oz){
+    coop_target(s,now,x,z,tx,tz);
+    coop_offset(s,x,z,ox,oz);
+}
+
+/* The host can receive multiple guest updates almost simultaneously.
+ * In 1.5.0 the native reconciliation target then includes a large velocity
+ * prediction. The receive cache holds the unprojected world position and
+ * the engine time when it changed. Keep this state separate for each peer. */
+typedef struct {
+    uint32_t stamp;
+    float tx,tz;
+    int seen,received;
+} CoopReceipt;
+
+static inline void coop_step_host(CoopTrack *s,CoopReceipt *r,uint32_t now,
+                                    float x,float z,float tx,float tz,
+                                    float rx,float rz,uint32_t stamp,uint32_t clock,
+                                    int valid){
+    if(!valid){
+        r->seen=r->received=0;
+    }else{
+        if(!r->seen||stamp!=r->stamp){
+            /* On first sight a cached sample may predate a relocation. */
+            float dx=rx-x,dz=rz-z;
+            r->received=clock-stamp<=200 || dx*dx+dz*dz<=1200.f*1200.f;
+        }else if((tx!=r->tx||tz!=r->tz)&&(tx!=rx||tz!=rz)){
+            /* A direct correction or respawn bypasses the receive cache.
+             * Do not keep pulling the player back to an old position. */
+            r->received=0;
+        }
+        r->seen=1;r->stamp=stamp;r->tx=tx;r->tz=tz;
+    }
+    if(!r->received){
+        coop_target(s,now,x,z,tx,tz);
+        return;
+    }
+    /* The native root is itself being pulled toward the prediction.
+     * Judge discontinuities between received samples, never against that
+     * root. Subtract the current root anew for every attachment draw. */
+    coop_step(s,now,rx,rz);
 }

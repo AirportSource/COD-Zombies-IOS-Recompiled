@@ -13,13 +13,14 @@ typedef struct {
     u32 lastStride,anim,carry;
     int striding;
     CoopTrack track;
+    CoopReceipt receipt;
     int offsetX,offsetZ;
 } RemotePose;
 static struct {
     RemotePose slot[3];
     u32 me,now,next,until,arms,armCarry;
     int sprinting;
-    int sent,visible;
+    int sent,visible,hosting;
 } remote;
 
 static RemotePose *pose_slot(u32 peer,u32 e,u32 p){
@@ -75,7 +76,7 @@ int codz_pose_receive(u32 cmd){
  * player's presentation history when a roster slot changes hands. */
 static void pose_track(unsigned dt){
     u32 net=rd(0xa1513c),n=rd(net+0x108),list=rd(net+0x104);
-    remote.visible=0;
+    remote.visible=remote.hosting=0;
     for(int i=0;i<3;i++)remote.slot[i].present=0;
     if(!net||n<2||n>4||!layout_ptr(list,4*n)){
         if(remote.slot[0].peer||remote.slot[1].peer||remote.slot[2].peer)
@@ -84,6 +85,7 @@ static void pose_track(unsigned dt){
     }
     for(u32 j=0;j<n;j++){
         u32 peer=rd(list+4*j),e=rd(peer+0xe4);
+        if((rd(peer+0xe0)&0x300u)==0x300u)remote.hosting=1;
         if(!pose_remote_player(e))continue;
         u32 p=rd(e+0x98);
         RemotePose *r=pose_slot(peer,e,p);
@@ -103,7 +105,21 @@ static void pose_track(unsigned dt){
         if(r->lean>POSE_LEAN)r->lean=POSE_LEAN;
         remote.visible=1;
     }
-    for(int i=0;i<3;i++)if(!remote.slot[i].present)remote.slot[i]=(RemotePose){0};
+    /* Sample guests once per game tick even if the native prediction
+     * temporarily moves their body outside the host's view. */
+    for(int i=0;i<3;i++){
+        RemotePose *r=remote.slot+i;
+        if(!r->present){*r=(RemotePose){0};continue;}
+        if(!remote.hosting)continue;
+        u32 root=rd(r->entity+0x1c),p=r->player;
+        if(!layout_ptr(root,0x44)||!layout_ptr(p,0x1cc))continue;
+        /* 1.5.0 stores the packet here before projecting the destination. */
+        coop_step_host(&r->track,&r->receipt,remote.now,
+            (int32_t)rd(root+0x38),(int32_t)rd(root+0x40),
+            (int32_t)rd(p+0x180),(int32_t)rd(p+0x188),
+            (int32_t)rd(p+0x1b8),(int32_t)rd(p+0x1c0),rd(p+0x1c4),
+            rd(rd(0xa15088)+0x20),(rd(p+0x1c8)&255)==1);
+    }
 }
 /* CPlayerMultiplayer tests the residual packet distance twice. The first
  * call switches clips, the second is part of position reconciliation.
@@ -147,11 +163,14 @@ u32 codz_pose_time(u32 animator,u32 tick){
     return tick;
 }
 static void pose_smooth(RemotePose *r,u32 root){
-    /* CPlayerMultiplayer's received X/Z precede its frame-dependent
-     * reconciliation. Sample those targets, offset only the draw matrix. */
+    /* Only the draw matrix changes. Keep guest presentation unchanged. */
     float x=(int32_t)rd(root+0x38),z=(int32_t)rd(root+0x40);
-    float tx=(int32_t)rd(r->player+0x180),tz=(int32_t)rd(r->player+0x188);
-    coop_render(&r->track,remote.now,x,z,tx,tz,&r->offsetX,&r->offsetZ);
+    if(remote.hosting&&r->track.count&&r->track.last==remote.now){
+        coop_offset(&r->track,x,z,&r->offsetX,&r->offsetZ);
+    }else{
+        float tx=(int32_t)rd(r->player+0x180),tz=(int32_t)rd(r->player+0x188);
+        coop_render(&r->track,remote.now,x,z,tx,tz,&r->offsetX,&r->offsetZ);
+    }
 }
 static void pose_publish(u32 code){
 #ifdef CODZ_NATIVE_POINTERS

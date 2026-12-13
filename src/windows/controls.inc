@@ -57,8 +57,11 @@ u32 filter_aim_target(u32 component,u32 selected){
 }
 #include "motion.h"
 #define POSE_DRAW_TRACE(entity,y,bones) do { \
-    if(!preview&&getenv("CODZ_TEST_POSE")) \
+    if(!preview&&getenv("CODZ_TEST_POSE")){ \
         fprintf(stderr,"DRAWPOSE %u %u %d %d\n",frames,entity,y,bones); \
+        fprintf(stderr,"DRAWXZ %u %u %d %d %d %d %d %d\n",frames,remote.now,remote.hosting,r->receipt.received, \
+                (int)rd(matrix+36),(int)rd(matrix+44),m[9],m[11]); \
+    } \
 } while(0)
 #include "remote_pose.h"
 #undef POSE_DRAW_TRACE

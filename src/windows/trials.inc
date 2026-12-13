@@ -16,7 +16,11 @@ static void trial_inputs(u32 f){
                 RemotePose *r=remote.slot+i;
                 if(r->present&&ms<10300)fprintf(stderr,"SMOOTH %u %d %d %d %d %d %d\n",ms,r->offsetX,r->offsetZ,r->lean,r->blend,(int)lroundf(r->track.x),(int)lroundf(r->track.z));
             }
-            if(watch&&previous<500&&ms>=500){word(loc.pad+36)=1024;word(loc.pad+32)=-155;}
+            if(watch&&previous<500&&ms>=500){
+                const char *room=getenv("CODZ_TEST_ROOM");
+                word(loc.pad+36)=room&&room[0]!='0'?-1024:1024;
+                word(loc.pad+32)=-155;
+            }
             if(!watch){
                 int forward=(ms>800&&ms<1200)||(ms>2150&&ms<2860)||(ms>5230&&ms<5510)||(ms>6860&&ms<7350);
                 button('Z',forward);
@@ -29,6 +33,10 @@ static void trial_inputs(u32 f){
             u32 e=rd(rd(0xa1a54c)+8);
             if(watch)for(int i=0;i<n&&i<4;i++){u32 other=rd(rd(tab+4*i)+0xe4);if(pose_remote_player(other)){e=other;break;}}
             u32 p=rd(e+0x98),tr=rd(e+0x1c),sk=rd(rd(e+0x20)+0x1f00),bones=rd(sk+16),foot=rd(bones+12);
+            if(watch&&ms<10600&&pose_remote_player(e)&&layout_ptr(p,0x1cc)){
+                fprintf(stderr,"RECEIVED %u %d %d %u %u %u\n",ms,(int)rd(p+0x1b8),(int)rd(p+0x1c0),
+                        rd(p+0x1c4),rd(p+0x1c8)&255,rd(rd(0xa15088)+0x20));
+            }
             if(ms<10600)fprintf(stderr,"GAIT %u %u %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",f,ms,rd(tr+56),rd(tr+60),rd(tr+64),rd(p+0xf0),rd(foot+72),rd(foot+76),rd(foot+80),rd(p+0x174),rd(p+0x17c),rd(p+0x180),rd(p+0x188),rd(rd(loc.pad+0x34)+16),rd(rd(loc.pad+0x38)+16),rd(p+0xe4));
             return;
         }
