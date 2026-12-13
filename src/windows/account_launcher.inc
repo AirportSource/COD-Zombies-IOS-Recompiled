@@ -43,6 +43,11 @@ static void profile_poll(HWND win){
     RoomChoice *box=account_probe.choice;
     account_status=status==WAIT_OBJECT_0&&box->status?box->status:ACCOUNT_OFFLINE;
     lstrcpynW(launcher_user,box->user,34);
+    if(preview&&account_status==ACCOUNT_VERIFIED&&wcslen(launcher_user)>=2&&wcslen(launcher_user)<=30&&
+       wcsspn(launcher_user,L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==wcslen(launcher_user)){
+        char alias[32]={0};
+        if(WideCharToMultiByte(CP_UTF8,0,launcher_user,-1,alias,sizeof alias,NULL,NULL))hub_welcome(alias);
+    }
     profile_probe_end();
     InvalidateRect(GetDlgItem(win,PROFILE_BTN),NULL,FALSE);
 }

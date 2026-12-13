@@ -93,7 +93,8 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
     if(req.method==='POST'&&writer&&paths.has(path)){
       if(req.headers.origin&&req.headers.origin!==(origin||'http://'+req.headers.host))throw new RequestError(403,'Unknown origin');
       if(params.size)throw new RequestError(400,'Use a JSON body');
-      accept(req,path==='/api/link'?'pair':'post',path==='/api/link'?10:150);
+      const pair=['/api/enroll','/api/link','/api/transfer'].includes(path);
+      accept(req,pair?'pair':'post',pair?10:150);
       const input=await body(req);
       const result=await bounded(()=>submit(writer,path,input,req.headers.authorization));
       if(!['/api/me','/api/seat','/api/progress','/api/progress/remove'].includes(path))boards.clear();

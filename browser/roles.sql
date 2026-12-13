@@ -14,4 +14,6 @@ GRANT UPDATE(seq,fingerprint,slots_used,state,round_no,assisted,last_seen,starte
 GRANT UPDATE(kills,revives,score,headshots,submitted) ON hub.result TO hub_reporter;
 GRANT DELETE ON hub.invite,hub.seat TO hub_reporter;
 GRANT SELECT,INSERT,UPDATE,DELETE ON hub.progress TO hub_reporter;
+GRANT INSERT(id,name,listed) ON hub.player TO hub_reporter;
+GRANT INSERT(digest,player_id,expires) ON hub.invite TO hub_reporter;
 COMMIT;

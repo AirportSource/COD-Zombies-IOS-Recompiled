@@ -1,6 +1,6 @@
 # Zombies Recompiled · Community Hub
 
-The [public board](https://codzrecompiled.win) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.8 add opt-in guest results and individual match statistics to the board and host reporting introduced in v0.3.7. The v0.3.6 builds do not report to the Hub.
+The [public board](https://codzrecompiled.win) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.8 add opt-in guest results and individual match statistics to the board and host reporting introduced in v0.3.7. The v0.3.6 builds do not report to the Hub. Version 0.3.9 adds account-scoped enrolment and transfers. Upgrade all installations before switching accounts. Earlier clients continue to use one link for every game login.
 
 ## Preview and tests
 
@@ -61,13 +61,19 @@ Run [SyncProgress.ps1](../src/windows/SyncProgress.ps1) with no options to previ
 On a paired development installation use `-Publish` to send only the previewed fields over HTTPS, or `-Remove` to delete this device's published snapshot. The profile shows the most recently shared linked-device snapshot when listed. Removing one snapshot can reveal a previous snapshot from another linked device. To remove all published save summaries, revoke the profile. Repeating an identical snapshot does not add totals. The stored wave counter is provisional. No snapshot is used to infer a match, award a verified record or identify players on other devices. Android save import is not implemented.
 
 
-- **Windows and Android** — Choose **Community Hub → Device link**, enter a one-time code from the operator and choose profile visibility. Unlink in the same panel. The game never needs your GitHub token to report a room.
-- **Windows** — Restart the game after linking. The runtime reads the per-user DPAPI record at startup. For a separate development origin, see [LinkCommunity.ps1](../src/windows/LinkCommunity.ps1).
-- **Android** — The app stores the Hub credential in private, no-backup storage.
+### Online accounts on Windows, ARM32 and ARM64
+
+Browse without linking. Sign in to Online to choose **Community Hub → My account**. The game asks before creating a profile. Select **Agree and connect** to register and share hosted public co-op activity. Public directory listing and guest results are separate, initially unchecked options. Choose **Keep this account offline** to suppress prompts until you open the panel again.
+
+* Each Hub player has a stable UUID. The active validated game name selects its own protected token and guest preference. Changing accounts drops pending events and requires the matching link. A legacy link migrates only after the server confirms the same exact alias. Other accounts cannot inherit the link.
+* To add another installation, choose **Transfer code** on the linked one. Enter it on the same game account within ten minutes. It works once. A replacement cancels the previous code. The original installation remains connected. Visibility applies to the profile, and guest sharing is selected on each installation. Generate a code before unlinking your last installation. Contact the operator for recovery if none remain.
+* The Hub has no signed assertion from the external game service. A new name is a self-reported claim, not verified game ownership. Existing names cannot be reclaimed by entering a nickname. Account names outside the Hub alphabet get a stable proposed alias. A name collision requires operator assistance. There is no import of the game's complete account registry or earlier unsent matches.
+* For existing PostgreSQL installations apply [upgrade-accounts.sql](upgrade-accounts.sql) once as owner before updating the service. Fresh installations use roles.sql. The migration grants insertion of specific player and invite columns only. It does not change existing accounts, credentials or history.
+* New clients use **POST /api/enroll** with name, platform, consent set to true and either a listed boolean for creation or a transfer code for linking. **POST /api/transfer** requires a linked account token and an empty object. Never log the response. First registration uses a unique name constraint. Transfer redemption and link creation run in a single transaction. The operator link route still supports older clients.
 
 The paired host reports an explicitly registered public lobby, then its active match. When Quick Game selects a host directly, reporting starts in play after checking the public lobby, current map and host role. Each match gets a new random ID. The worker sends state changes, updated counters at most once every four seconds during normal play, and a heartbeat at least every 15 seconds while connected. Full waiting rooms are hidden. The playing roster retains the peak number of participants. Reports expire after 45 seconds. A timeout does not imply completion. Unlisted hosts still share anonymous room facts.
 
-On each guest device enable **Share my results when I join a public co-op game** before joining. The host offers a short-lived seat over the existing peer extension. Only a guest in a public session with the same map accepts an offer from its current host. A seat can be claimed once. Concurrent guests retry on later offers. The participant authenticates directly to the Hub. Its device credential stays on the device. Match reporting sends no original game password, raw game session identifier, peer address or save file. The server sees HTTP clients' network addresses.
+On each guest account enable **Share my results as a public co-op guest** before joining. The host offers a short-lived seat over the existing peer extension. Only a guest in a public session with the same map accepts an offer from its current host. A seat can be claimed once. Concurrent guests retry on later offers. The participant authenticates directly to the Hub. Its device credential stays on the device. Match reporting sends no original game password, raw game session identifier, peer address or save file. The server sees HTTP clients' network addresses.
 
 ## Protocol and limits
 

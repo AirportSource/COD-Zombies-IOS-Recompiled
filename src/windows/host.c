@@ -17,6 +17,8 @@ static unsigned ads_scale=125;
 static int show_fps=1,show_ping=1,no_assist;
 static double wall(void);
 static void hub_start(void);
+static unsigned hub_snapshot(char name[32]);
+static void hub_welcome(const char *alias);
 static int preview,network_ready,network_match,playing;
 static int view_dirty=1;
 static u32 touch_when,touch_x,touch_y;

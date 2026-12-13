@@ -2,17 +2,19 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.8/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.8/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.8/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.9/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.9/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.9/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**[v0.3.8](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.8)** smooths remote movement under uneven latency and adds opt-in guest results and individual match statistics to the Community Hub on all three platforms.
+**[v0.3.9](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.9)** adds separate Hub profiles for each Online account, one-time transfers between installations and fixes for public release checks.
 
 Upgrading from v0.3.6 or earlier requires one manual download. Keep your existing Android variant or open the new Windows EXE to reuse your verified import.
 
-> **Windows** — The v0.3.8 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
+> **Windows** — The v0.3.9 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
 
 ## Community Hub and updates
 
-Open **Community Hub** from the launcher or in-game settings on Windows and Android to browse [codzrecompiled.win](https://codzrecompiled.win). Browsing requires no login. Choose **Device link** and enter a one-time Hub code to share public games you host. Enable **Share my results when I join a public co-op game** to join a linked host's match history automatically. Restart the game after linking on Windows. [Hub setup](browser)
+Open **Community Hub** to browse [codzrecompiled.win](https://codzrecompiled.win) without signing in. To participate, sign in to Online and choose **My account** in the in-game Hub. Windows also offers account setup when the launcher verifies a profile. Each account has its own history and opt-in. Public listing and guest results are optional.
+
+To keep the same history on another device, select **Transfer code** on the linked device. Sign in to the same Online account on the new device and enter the code within ten minutes. Never share your code or enter your game password into the Hub. [Hub setup](browser)
 
 The launcher checks for stable GitHub releases at startup and downloads a compatible update in the background. After a successful check it waits six hours before checking again. Open **Updates** to check manually or confirm installation. Private testing requires individual repository read access. See the [update guide](packaging/UPDATES.md).
 

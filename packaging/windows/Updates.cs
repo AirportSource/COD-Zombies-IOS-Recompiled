@@ -33,6 +33,23 @@ partial class Setup {
         void Save();
     }
     static void CheckAttachment(string file,string tag){
+        // Both the startup worker and Task.Run use MTA. Create, call and
+        // release the Windows attachment object in a single STA instead.
+        if(Thread.CurrentThread.GetApartmentState()==ApartmentState.STA){
+            SaveAttachment(file,tag);
+            return;
+        }
+        Exception failure=null;
+        var thread=new Thread(()=>{
+            try{SaveAttachment(file,tag);}
+            catch(Exception e){failure=e;}
+        }){Name="Windows attachment verification"};
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if(failure!=null)throw new IOException("Windows attachment verification failed.",failure);
+    }
+    static void SaveAttachment(string file,string tag){
         var attachment=(Attachment)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("4125dd96-e03a-4103-8f70-e0597d803b9c")));
         try{
             attachment.SetLocalPath(file);
@@ -127,10 +144,21 @@ partial class Setup {
             try{
                 string last=Path.Combine(Cache,"last.txt");
                 if(!manual&&Regular(last)&&File.GetLastWriteTimeUtc(last)>DateTime.UtcNow.AddHours(-6))return "Checked recently";
-                string token=ProtectPath(Reader,null);
+                string token="";
                 dynamic release;
                 using(var data=new MemoryStream()){
-                    Fetch("latest",token,data,1048576);
+                    // A previously saved private token can be expired or revoked.
+                    // Public releases do not need it, even for the binary.
+                    try{Fetch("latest","",data,1048576);}
+                    catch(WebException e){
+                        var response=e.Response as HttpWebResponse;
+                        if(response==null||!NeedsAccess((int)response.StatusCode)||!Regular(Reader))throw;
+                        response.Dispose();
+                        token=ProtectPath(Reader,null);
+                        if(token.Length==0)throw new InvalidDataException();
+                        data.SetLength(0);
+                        Fetch("latest",token,data,1048576);
+                    }
                     release=new JavaScriptSerializer().DeserializeObject(Encoding.UTF8.GetString(data.ToArray()));
                 }
                 string tag=release["tag_name"];
@@ -167,11 +195,18 @@ partial class Setup {
             }finally{mutex.ReleaseMutex();}
         }
     }
+    static bool NeedsAccess(int code){return code==401||code==403||code==404;}
     static string TryCheck(bool manual){
         try{return CheckUpdate(manual);}
         catch(WebException e){
             var r=e.Response as HttpWebResponse;
-            if(r!=null){int code=(int)r.StatusCode;r.Dispose();if(code==401||code==403||code==404)return "Private release or GitHub limit. Check read access.";}
+            if(r!=null){
+                int code=(int)r.StatusCode;bool limited=code==429||r.Headers["X-RateLimit-Remaining"]=="0";
+                r.Dispose();
+                if(limited)return "GitHub request limit reached. Try again later.";
+                if(code==401)return "GitHub rejected saved access. Use Forget access for public releases.";
+                if(NeedsAccess(code))return "GitHub could not provide this release (HTTP "+code+"). Check access or retry later.";
+            }
             return "Cannot reach GitHub. Offline play is available.";
         }catch(Exception){return "Update not verified. Your current version is unchanged.";}
     }

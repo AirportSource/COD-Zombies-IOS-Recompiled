@@ -145,7 +145,7 @@ function person(p,i,full=false){
 }
 function table(games,finished=false){
   if(!games.length&&!finished&&filter===-1&&state==='any'&&(page==='overview'||page==='matches'))
-    return '<div class="panel empty">No public matches are live right now.<br>To share a public game, open Community Hub → Device link in the launcher.</div>';
+    return '<div class="panel empty">No public matches are live right now.<br>To share a public game, sign in to Online and open Community Hub → My account.</div>';
   if(!games.length)return '<div class="panel empty">No matches found for these filters.</div>';
   return '<div class="panel"><div class="row colhead"><span>Map / host</span><span>'+(finished?'Final round':'Status')+'</span><span class="squadcap" aria-label="Squad size">Squad</span><span class="stamp">'+(finished?'Ended':'Time')+'</span><span></span></div>'+
     games.map(m=>'<button data-match="'+m.id+'" class="row"><span class="name">'+art(m.map)+'<span><b>'+db.maps[m.map]+'</b><small>'+esc(m.host||'Anonymous')+'</small></span></span>'+status(m)+'<span class="players">'+icon('users')+m.players+'/'+m.capacity+'</span><span class="stamp" '+(finished?'':'data-start="'+m.started+'"')+'>'+(finished?minutes((now()-Date.parse(m.ended))/1000):time(now()-Date.parse(m.started)))+'</span>'+icon('next','arrow')+'</button>').join('')+'</div>';
@@ -180,7 +180,7 @@ function view(){
   return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title rankfilters">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches'],['score','Score'],['headshots','Headshots']],sort)+maps()+'</div><div class="panel statgrid">'+
    (list.map((p,i)=>person(p,i+1,true)).join('')||'<div class="empty">'+(loading?'Loading…':'No ranked results found.')+'</div>')+moreButton()+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':boardType==='confirmed'?'Confirmed by an independent source.':'Self-reported results, not verified records.')+' Missing values are excluded from that ranking.</div>';
  }
- if(page==='players')return heading('Community directory','Players')+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(rows)+'</div>';
+ if(page==='players')return heading('Community directory','Players')+'<p class="sub">Only players who choose to list their Hub profile appear here. Names are self-reported. Sign in to Online, then open Community Hub → My account to join.</p>'+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(rows)+'</div>';
  if(page.startsWith('player/')){
   const p=detail?.person;
   let link='<a class="link" href="#players">'+icon('back')+' Player directory</a><br>';
@@ -266,7 +266,7 @@ function about(){
  if(!db)return;
  modal(info,'About the data',(db.demo?'<p><strong>Local demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
   '<p>Only public sessions and opted-in player names appear here. A waiting lobby has open slots. An active match has already started.</p>'+
-  '<p>Link your device in the launcher before hosting. To join a host’s history, enable guest sharing on your own device. The host shares live stats. Each guest submits their own result when the game ends.</p>'+
+  '<p>Sign in to Online and select My account in the Community Hub. Each account has its own history. Use a private transfer code from your linked installation to continue on another device. Enable guest sharing to join a host’s history. The host shares live stats. Each guest submits their own result when the game ends.</p>'+
   '<p>Sessions expire after 45 seconds without an update. A missing session does not count as a finished game.</p>'+
   '<p>Save progress uses an optional snapshot from a linked device. It is separate from results and never affects rankings.</p><p>Reported totals come from participants. Confirmed records require independent validation. A dash means no value was supplied. Player counts include unlisted squad members.</p>');
 }

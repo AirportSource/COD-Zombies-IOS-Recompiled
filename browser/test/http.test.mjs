@@ -65,6 +65,22 @@ test('Loopback service rejects foreign origins, oversized requests and expired t
     assert.equal((await post('unlink',{},token)).status,200);
     assert.equal((await board()).matches.length,0);
     assert.equal((await post('profile',{listed:false},token)).status,401);
+    const opt={name:'SecondPlayer',platform:'windows',listed:true,consent:true};
+    const second=await post('enroll',opt);
+    assert.equal(second.status,200);
+    const own=await second.json();
+    assert.equal((await post('enroll',opt)).status,409);
+    assert.equal((await (await get('players?q=SecondPlayer')).json()).items.length,1);
+    const handoff=await (await post('transfer',{},own.token)).json();
+    assert.equal(handoff.expiresIn,600);
+    const mobile={name:opt.name,platform:'arm64',code:handoff.code,consent:true};
+    const other=await post('enroll',mobile);
+    assert.equal(other.status,200);
+    const mobileToken=(await other.json()).token;
+    assert.equal((await (await post('me',{},mobileToken)).json()).name,opt.name);
+    assert.equal((await post('enroll',mobile)).status,401);
+    assert.equal((await post('profile',{listed:false},mobileToken)).status,200);
+    assert.equal((await (await get('players?q=SecondPlayer')).json()).items.length,0);
   } finally {
     lines.close();
     if(child.exitCode===null&&child.signalCode===null){

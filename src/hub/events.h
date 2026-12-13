@@ -10,7 +10,7 @@ typedef struct {
     int valid,has_revives;
 } HubStats;
 typedef struct {
-    unsigned generation,map,state,players;
+    unsigned generation,map,state,players,account_epoch;
     uint64_t created;
     HubStats stats;
     char seat[44];
@@ -21,7 +21,7 @@ static struct {
     uint64_t seen,lobby,public_until,now,offer,next_request,send_at,rx_until;
     HubStats published;
     uint64_t sample_at;
-    unsigned serial,guests,guest,baseline,have_base;
+    unsigned serial,guests,guest,baseline,have_base,pending_map;
     unsigned attempts,sending,receiving,asked,owner,self;
     char outbound[44],inbound[44];
     /* Reverse direction. The worker publishes a temporary single-use seat.
@@ -29,6 +29,26 @@ static struct {
     atomic_uint available,joined,announced;
     char invite[44];
 } hub_feed;
+/* Every queued event belongs to the game identity that created it. A late
+ * network reply or a token loaded for a previous login must never enable
+ * reporting for the new account. Odd revisions indicate a stable snapshot. */
+static atomic_uint hub_epoch=1;
+static atomic_uchar hub_online[32];
+static int hub_enabled(void){
+    return atomic_load(&hub_feed.enabled)==atomic_load(&hub_epoch);
+}
+static unsigned hub_snapshot(char name[32]){
+    unsigned rev=atomic_load(&hub_epoch);
+    if(!(rev&1))return 0;
+    for(int i=0;i<32;i++)name[i]=atomic_load(&hub_online[i]);
+    return rev==atomic_load(&hub_epoch)?rev:0;
+}
+static int hub_authorize(unsigned rev,int guests){
+    if(!rev||rev!=atomic_load(&hub_epoch))return 0;
+    atomic_store(&hub_feed.guest_opt,guests);
+    atomic_store(&hub_feed.enabled,rev);
+    return rev==atomic_load(&hub_epoch);
+}
 static const char hub_alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 static int hub_take(HubUpdate *out,uint64_t now){
     unsigned i=atomic_load(&hub_feed.read);
@@ -36,6 +56,7 @@ static int hub_take(HubUpdate *out,uint64_t now){
         *out=hub_feed.queue[i];
         i=(i+1)%32;
         atomic_store(&hub_feed.read,i);
+        if(out->account_epoch!=atomic_load(&hub_epoch))continue;
         if(now>=out->created&&now-out->created<30000)return 1;
     }
     return 0;
@@ -43,12 +64,14 @@ static int hub_take(HubUpdate *out,uint64_t now){
 static int hub_queue(HubUpdate u){
     unsigned w=atomic_load(&hub_feed.write),next=(w+1)%32;
     if(next==atomic_load(&hub_feed.read))return 0;
+    u.account_epoch=atomic_load(&hub_epoch);
     hub_feed.queue[w]=u;
     atomic_store(&hub_feed.write,next);
     return 1;
 }
 static void hub_feed_reset(void){
     hub_feed.current=(HubUpdate){0};
+    hub_feed.pending_map=0;
     hub_feed.guest=hub_feed.have_base=0;
     hub_feed.sample_at=0;
     hub_feed.published=(HubStats){0};
@@ -58,6 +81,54 @@ static void hub_feed_reset(void){
     memset(hub_feed.inbound,0,sizeof hub_feed.inbound);
     memset(hub_feed.outbound,0,sizeof hub_feed.outbound);
     atomic_store(&hub_feed.available,0);
+}
+/* Only the game thread accesses the original profile and connection. The
+ * worker sees a bounded Hub alias, never the adjacent password or game ID. */
+static void hub_select_account(const char *alias){
+    static char selected[32];
+    if(!strcmp(selected,alias))return;
+    atomic_fetch_add(&hub_epoch,1);
+    atomic_store(&hub_feed.enabled,0);
+    hub_feed_reset();
+    hub_feed.seen=hub_feed.lobby=hub_feed.rx_until=0;
+    hub_feed.guests=0;
+    memset(selected,0,sizeof selected);
+    memcpy(selected,alias,strlen(alias));
+    for(int i=0;i<32;i++)atomic_store(&hub_online[i],selected[i]);
+    atomic_fetch_add(&hub_epoch,1);
+}
+static void hub_account_tick(void){
+    u32 p=rd(0xa1a558),dw=rd(0xa17d5c);
+    char name[34]={0},alias[32]={0};
+    if(layout_ptr(p,0x310)&&(rd(p+0x2f4)>>24)){
+        u32 value=0;
+        for(unsigned i=0;i<32;i++){
+            unsigned off=0x2d5+i;
+            if(!i||!(off&3u))value=rd(p+(off&~3u));
+            name[i]=(char)(value>>((off&3u)*8));
+            if(!name[i])break;
+        }
+    }
+    size_t n=strlen(name);
+    if(n>=2&&n<=30&&strspn(name,hub_alphabet)==n)memcpy(alias,name,n);
+    else if(n){
+        /* The Hub accepts a narrower alphabet than the game. Offer the
+         * same safe pseudonym on all three platforms for other names. */
+        uint64_t h=14695981039346656037ULL;
+        for(size_t i=0;i<n;i++)h=(h^(unsigned char)name[i])*1099511628211ULL;
+        memcpy(alias,"Player_",7);
+        for(int i=0;i<16;i++)alias[7+i]="0123456789abcdef"[(h>>(60-i*4))&15];
+    }
+    static char confirmed[32];
+    if(!strcmp(confirmed,alias))return;
+    if(*confirmed){confirmed[0]=0;hub_select_account("");}
+    if(!*alias||!layout_ptr(dw,0x544)||rd(dw)!=0x2a3e20||rd(0xa17d64)!=9||!rd(dw+0x538))return;
+    u32 service=rd(dw+0x540);
+    if(!layout_ptr(service,0x5c))return;
+    u32 channel=rd(service+0x58);
+    if(!layout_ptr(channel,0x28)||rd(channel+0x24)!=2)return;
+    memcpy(confirmed,alias,sizeof alias);
+    hub_select_account(alias);
 }
 static void hub_emit(unsigned state,unsigned players,uint64_t now){
     HubUpdate *u=&hub_feed.current;
@@ -75,7 +146,16 @@ static void hub_depart(uint64_t now){
     else hub_feed_reset();
 }
 static void hub_registered(unsigned map,uint64_t now){
-    if(!atomic_load(&hub_feed.enabled)||map>3)return;
+    if(map>3)return;
+    /* The consent dialog may still be open when registration completes.
+     * Keep only the current local map hint, never enqueue before opt-in. */
+    if(!hub_enabled()){
+        if(atomic_load(&hub_online[0])){
+            hub_feed.pending_map=map+1;
+            hub_feed.lobby=now;
+        }
+        return;
+    }
     hub_depart(now);
     hub_feed.current=(HubUpdate){.generation=++hub_feed.serial,.map=map};
     hub_feed.seen=hub_feed.lobby=now;hub_feed.guests=0;
@@ -152,7 +232,7 @@ static void hub_sample(void){
     }
 }
 static void hub_public_window(uint64_t now){
-    if(atomic_load(&hub_feed.enabled))
+    if(hub_enabled()||atomic_load(&hub_online[0]))
         hub_feed.public_until=now+120000;
 }
 /* The running level carries the same hash as the public room listing.
@@ -171,7 +251,7 @@ static unsigned hub_level(void){
  * or device token is ever put on the peer channel. */
 static int hub_peer_mark(u32 peer,unsigned code){
     if(!((code>=0x40&&code<0xc0)||(code>=0xf0&&code<=0xf5)))return 0;
-    if(!atomic_load(&hub_feed.enabled)||!peer||peer==hub_feed.self)return 1;
+    if(!hub_enabled()||!peer||peer==hub_feed.self)return 1;
     uint64_t now=hub_feed.now;
     HubUpdate *u=&hub_feed.current;
     if(!hub_feed.guest&&u->state==HUB_PLAYING&&hub_feed.owner==hub_feed.self){
@@ -240,9 +320,14 @@ static void hub_wire(uint64_t now){
 static void hub_game_frame(int active,uint64_t now){
     HubUpdate *u=&hub_feed.current;
     hub_feed.now=now;
-    if(!atomic_load(&hub_feed.enabled)||(hub_feed.guest&&!atomic_load(&hub_feed.guest_opt))){
+    if(!hub_enabled()||(hub_feed.guest&&!atomic_load(&hub_feed.guest_opt))){
         if(u->state)hub_feed_reset();
         return;
+    }
+    if(!u->state&&hub_feed.pending_map){
+        unsigned map=hub_feed.pending_map-1;
+        hub_feed.pending_map=0;
+        if(!active&&now-hub_feed.lobby<1500)hub_registered(map,now);
     }
     if(!u->state){
         if(!hub_feed.public_until)return;

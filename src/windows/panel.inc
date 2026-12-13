@@ -184,10 +184,19 @@ static LRESULT CALLBACK panel_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
     case WM_COMMAND:{
         int id=LOWORD(wp);
         if((id==COMMUNITY_BTN||id==UPDATES_BTN)&&HIWORD(wp)==BN_CLICKED){
-            wchar_t path[2048],cmd[2150];
+            wchar_t path[2048],cmd[2150],hubArgs[80]=L"--hub";
+            char currentAlias[32]={0};
+            if(id==COMMUNITY_BTN){
+                wchar_t accountName[34]={0};
+                if(hub_snapshot(currentAlias)&&*currentAlias)MultiByteToWideChar(CP_UTF8,0,currentAlias,-1,accountName,34);
+                else if(account_status==ACCOUNT_VERIFIED)lstrcpynW(accountName,launcher_user,34);
+                size_t len=wcslen(accountName);
+                if(len>=2&&len<=30&&wcsspn(accountName,L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==len)
+                    swprintf(hubArgs,80,L"--hub %ls",accountName);
+            }
             DWORD n=GetEnvironmentVariableW(L"CODZ_LAUNCHER_EXE",path,2048);
             STARTUPINFOW start={.cb=sizeof(start)};PROCESS_INFORMATION proc={0};
-            if(n&&n<2048&&swprintf(cmd,2150,L"\"%ls\" %ls",path,id==COMMUNITY_BTN?L"--hub":L"--updates")>0&&
+            if(n&&n<2048&&swprintf(cmd,2150,L"\"%ls\" %ls",path,id==COMMUNITY_BTN?hubArgs:L"--updates")>0&&
                CreateProcessW(path,cmd,NULL,NULL,FALSE,0,NULL,NULL,&start,&proc)){
                 CloseHandle(proc.hThread);CloseHandle(proc.hProcess);
             }else MessageBoxW(window,L"Open the game through the Recompiled setup EXE to use these services.",L"Zombies Recompiled",MB_OK);

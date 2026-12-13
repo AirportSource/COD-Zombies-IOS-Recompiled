@@ -130,6 +130,51 @@ export async function lifecycle(owner,reader,writer){
  assert.equal((await owner.query('SELECT id FROM hub.match WHERE host_id IS NULL AND request_id IS NULL AND id=$1',[id])).rows.length,1);
  assert.equal((await owner.query('SELECT * FROM hub.result WHERE match_id=$1',[id])).rows.length,1);
 }
+export async function multiAccount(owner,reader,writer){
+ const call=(path,b,token)=>submit(writer,'/api/'+path,b,token?'Bearer '+token:undefined);
+ const register=(name,opts={})=>call('enroll',{name,consent:true,platform:'windows',listed:true,...opts});
+ const accept=(name,code,platform='arm64')=>call('enroll',{name,code,platform,consent:true});
+ const lookup=player=>directoryPage(reader,'postgres','/api/player',{player});
+ await assert.rejects(register('NewPrimary',{consent:false}),{status:400});
+ await assert.rejects(register('NewPrimary',{password:'forbidden'}),{status:400});
+ const a=await register('NewPrimary'),b=await register('NewAlt',{listed:false});
+ assert.notEqual(a.token,b.token);
+ await assert.rejects(register('newprimary'),{status:409});
+ await assert.rejects(lookup('NewAlt'),{status:404});
+ assert.equal((await lookup('NewPrimary')).person.count,0);
+ await assert.rejects(call('transfer',{}),{status:401});
+ const first=await call('transfer',{},a.token),second=await call('transfer',{},a.token);
+ await assert.rejects(accept(a.name,first.code),{status:401});
+ await assert.rejects(accept(b.name,second.code),{status:401});
+ const same=await accept(a.name,second.code.toLowerCase());
+ assert.equal(same.listed,true);
+ await assert.rejects(accept(a.name,second.code),{status:401});
+ const start={seq:1,mode:'coop',capacity:4,map:1,state:'playing',players:2,round:1,assisted:false,visibility:'public'};
+ for(const [user,round] of [[a,3],[b,8],[same,5]]){
+  const session=randomUUID();
+  await call('report',{...start,session},user.token);
+  await call('report',{...start,session,state:'finished',seq:2,round,stats:{kills:round}},user.token);
+ }
+ assert.equal((await lookup(a.name)).person.count,2);
+ assert.equal((await lookup(a.name)).person.kills,8);
+ await call('profile',{listed:true},b.token);
+ assert.equal((await lookup(b.name)).person.count,1);
+ assert.equal((await lookup(b.name)).person.round,8);
+ const third=await call('transfer',{},b.token);
+ await owner.query("UPDATE hub.invite SET expires=now()-interval '1 second'");
+ await assert.rejects(accept(b.name,third.code),{status:401});
+ const fourth=await call('transfer',{},b.token);
+ const small=await accept(b.name,fourth.code,'arm32');
+ assert.equal((await call('me',{},small.token)).name,b.name);
+ await call('unlink',{},a.token);
+ await assert.rejects(call('me',{},a.token),{status:401});
+ assert.equal((await call('me',{},same.token)).name,a.name);
+ await erase(owner,a.name);await erase(owner,b.name);
+}
+if(!process.env.HUB_INTEGRATION) test('Separate game accounts, consent, transfers, visibility and shared history',async()=>{
+ const db=await connect('local','write',{});
+ try{await multiAccount(db,db,db)}finally{await db.close()}
+});
 if(!process.env.HUB_INTEGRATION) test('Authenticated lifecycle, device isolation, idempotency, privacy, expiry, opt-in and reporting',async()=>{
  const db=await connect('local','write',{});
  try{await lifecycle(db,db,db)}finally{await db.close()}

@@ -6,8 +6,8 @@ repo=Path(__file__).resolve().parents[2]
 root=Path(sys.argv[1]).resolve()
 build=Path(sys.argv[2]).resolve()
 out=Path(sys.argv[3]).resolve()
-version='0.3.8'
-code=7
+version='0.3.9'
+code=8
 if build.exists() and any(build.iterdir()):raise RuntimeError('Use an empty build folder')
 if not os.environ.get('ZED_LOCAL_PASS'):raise RuntimeError('Existing signing key required')
 key=Path.home()/'.android/codzrecompiled/codzrecompiled.p12'

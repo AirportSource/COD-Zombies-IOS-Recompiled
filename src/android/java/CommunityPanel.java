@@ -30,30 +30,59 @@ final class CommunityPanel {
         t.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
     }
+    static void showCode(Activity a,String name,String code){
+        LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
+        label(a,form,"Sign in as "+name+" on the other device. Enter this code once within 10 minutes. Keep it private.");
+        label(a,form,code).setTextSize(22);
+        Dialog d=NightTheme.dialog(a,"Transfer code",form,"Close",null,null);
+        d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        show(d);
+    }
     static void account(Activity a,HubReporter reporter){
+        String id=reporter.account(),name=reporter.name();
+        if(name.isEmpty()){
+            Toast.makeText(a,"Sign in to Online in the game, then reopen Community Hub and select My account.",Toast.LENGTH_LONG).show();
+            return;
+        }
         LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll=new ScrollView(a);scroll.addView(form);
-        label(a,form,reporter.label());
-        CheckBox guests=new CheckBox(a);
-        guests.setTextColor(Color.WHITE);
-        guests.setText("Share my results when I join a public co-op game");
-        guests.setChecked(reporter.guestSharing());
-        label(a,form,"Public hosts share the map, round and their own match stats. Guests can join the same history automatically. Private and solo games stay off the Hub.");
-        if(reporter.paired()){
-            form.addView(guests);
-            guests.setOnCheckedChangeListener((button,checked)->reporter.setGuestSharing(checked));
-            show(NightTheme.dialog(a,"Device link",scroll,"Back","Unlink",reporter::unlink));return;
-        }
-        label(a,form,"Optional. A one-time code from the Hub operator enables public lobby and match reporting. Never enter your game password.");
-        EditText code=secret(a,form,"One-time Hub code");
+        boolean linked=reporter.paired();
+        label(a,form,name+"    /    "+reporter.label());
+        label(a,form,linked?"These settings apply only to this Online account.":
+            "Optional. Public co-op hosts share their room and results. No game password is sent. Other Online accounts keep their own history.");
         CheckBox listed=new CheckBox(a);listed.setTextColor(Color.WHITE);
-        listed.setText("Make my Hub name and history public");form.addView(listed);
-        form.addView(guests);
-        show(NightTheme.dialog(a,"Link device",scroll,"Back","Link",()->{
+        listed.setText("Show my name and history in the public directory");listed.setChecked(reporter.visible());
+        form.addView(listed);
+        CheckBox guests=new CheckBox(a);guests.setTextColor(Color.WHITE);
+        guests.setText("Share my results as a public co-op guest");
+        guests.setChecked(reporter.guestSharing());form.addView(guests);
+        LinearLayout row=new LinearLayout(a);
+        if(linked){
+            form.addView(row);
+            button(a,row,"Transfer code",()->reporter.transfer(id));
+            button(a,row,"Unlink here",()->{
+                TextView info=new TextView(a);info.setTextColor(Color.WHITE);
+                info.setText("Stop sharing on this device for "+name+"? Your Hub history will be kept.");
+                show(NightTheme.dialog(a,"Unlink account",info,"Cancel","Unlink",()->reporter.unlink(id)));
+            });
+            show(NightTheme.dialog(a,"Hub account",scroll,"Back","Save",()->
+                reporter.settings(id,guests.isChecked(),listed.isChecked())));
+            return;
+        }
+        label(a,form,"Leave the code blank for a new profile. A transfer from another device preserves your existing visibility. Never enter a game password.");
+        EditText code=secret(a,form,"Optional transfer code");
+        code.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){listed.setEnabled(s.length()==0);}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        Dialog dialog=NightTheme.dialog(a,"Hub account",scroll,"Later","Agree and connect",()->{
             String value=code.getText().toString().trim();code.setText("");
-            if(value.matches("[A-Za-z0-9_-]{43}"))reporter.pair(SITE,value,listed.isChecked(),guests.isChecked());
-            else Toast.makeText(a,"Invalid Hub code",Toast.LENGTH_SHORT).show();
-        }));
+            reporter.pair(id,value,listed.isChecked(),guests.isChecked());
+        });
+        form.addView(row);
+        button(a,row,"Keep this account offline",()->{reporter.decline(id);dialog.dismiss();});
+        show(dialog);
     }
     static void open(Activity a,HubReporter reporter){
         WebView web;
@@ -91,7 +120,7 @@ final class CommunityPanel {
         LinearLayout actions=new LinearLayout(a);shell.addView(actions);
         button(a,actions,"Close",d::dismiss);
         button(a,actions,"Refresh",web::reload);
-        button(a,actions,"Device link",()->account(a,reporter));
+        button(a,actions,"My account",()->account(a,reporter));
         d.setContentView(shell);
         d.setOnDismissListener(x->{web.stopLoading();shell.removeView(web);web.destroy();});
         show(d);web.loadUrl(SITE+"/");

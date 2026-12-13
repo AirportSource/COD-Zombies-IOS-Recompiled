@@ -298,6 +298,7 @@ static void play_room(unsigned frame,uint64_t now){
     fprintf(stderr,"ROOM step=%d\n",room.stage);
 }
 void codz_coop_frame(int active,int input){
+    hub_account_tick();
     if(room.active||(online_run.action&&online_run.action!=ON_PUBLIC))hub_depart(room_time());
     else hub_game_frame(active,room_time());
     static unsigned frame;

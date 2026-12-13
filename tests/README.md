@@ -22,13 +22,15 @@ The optional layout check requires the Python capstone package and your own loca
 
 ## Launcher and update checks
 
-Use the release build account for the Windows test. It signs a receipt for the supplied v0.3.8 installer and simulates GitHub in a temporary directory. The Android test compares v0.3.8 to v0.3.7 in adjacent version directories using the Android SDK build tools and JDK. It tests tampering on disposable copies. Compile tests/updates/sprint.c in C17 mode and run it to check sprint transitions from 30 to 240 FPS.
+Use the release build account for the Windows test. It signs a receipt for the supplied v0.3.9 installer and simulates GitHub in a temporary directory. The Android test compares v0.3.9 to v0.3.8 in adjacent version directories using the Android SDK build tools and JDK. It tests tampering on disposable copies. Compile tests/updates/sprint.c in C17 mode and run it to check sprint transitions from 30 to 240 FPS.
 
 ~~~powershell
-python -B tests/updates/test_windows.py <path-to-v0.3.8-installer>
+python -B tests/updates/test_windows.py <path-to-v0.3.9-installer>
 python -B tests/updates/test_android.py <toolchain-directory> <releases-directory>
 ~~~
 
 ## Community Hub
 
 From the repository root, run `tests/hub/Progress.Tests.ps1` in PowerShell to check the local save reader against in-memory fixtures. Build `tests/hub/events.c` with Clang in C17 mode and run it to check lobby registration, Quick Game host detection, personal stats, privacy, dropped messages, invitation handling and guest results. See [the backend rehearsal](../browser/README.md#local-deployment-rehearsal) for database, privacy, local HTTPS and recovery checks. None of these tests needs game files, an online account or a public server.
+
+Run `python -B tests/hub/test_accounts.py` on Windows to check per-account DPAPI storage and legacy link migration in a temporary folder. The test uses only a disposable loopback Hub.

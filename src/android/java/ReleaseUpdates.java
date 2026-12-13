@@ -52,7 +52,11 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         cipher.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,Base64.decode(parts[0],2)));
         return new String(cipher.doFinal(Base64.decode(parts[1],2)),"UTF-8");
     }
-    private static class Access extends IOException {}
+    private static class Access extends IOException {
+        final int code;
+        final boolean limited;
+        Access(int code,boolean limited){this.code=code;this.limited=limited;}
+    }
     private static void fetch(String route,String token,OutputStream out,int limit)throws IOException{
         URL url=new URL(API+route);
         for(int hop=0;hop<4;hop++){
@@ -67,7 +71,8 @@ public final class ReleaseUpdates extends BroadcastReceiver {
                 if(hop==0&&!token.isEmpty())http.setRequestProperty("Authorization","Bearer "+token);
                 int code=http.getResponseCode();
                 if(code==302||code==307){url=new URL(url,http.getHeaderField("Location"));continue;}
-                if(code==401||code==403||code==404)throw new Access();
+                if(code==401||code==403||code==404||code==429)
+                    throw new Access(code,code==429||"0".equals(http.getHeaderField("X-RateLimit-Remaining")));
                 if(code!=200||http.getContentLengthLong()>limit)throw new IOException();
                 try(InputStream in=http.getInputStream()){
                     byte[] buf=new byte[32768];int n;
@@ -107,8 +112,19 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         else status="No pending update";
         long now=System.currentTimeMillis(),last=p.getLong("last",0);
         if(!manual&&now>=last&&now-last<6*3600000L)return;
-        String token=reader(c,replacement);
-        ByteArrayOutputStream data=new ByteArrayOutputStream();fetch("latest",token,data,1048576);
+        // Keep explicit Save/Forget actions. A public check should not require
+        // a working private token or even access to the Android Keystore.
+        if(replacement!=null)reader(c,replacement);
+        String token="";
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        try{fetch("latest","",data,1048576);}
+        catch(Access e){
+            if(e.code==429||!p.contains("reader"))throw e;
+            token=reader(c,null);
+            if(token.isEmpty())throw e;
+            data.reset();
+            fetch("latest",token,data,1048576);
+        }
         JSONObject release=new JSONObject(data.toString("UTF-8"));
         String tag=release.getString("tag_name");
         if(!tag.startsWith("v")||release.getBoolean("draft")||release.getBoolean("prerelease"))throw new IOException();
@@ -143,7 +159,12 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         Context c=a.getApplicationContext();
         queue.execute(()->{
             try{check(c,manual,token);}
-            catch(Access e){status=ready?"A verified update is ready.":"Private release or GitHub limit. Check read access.";}
+            catch(Access e){
+                if(ready)status="A verified update is ready.";
+                else if(e.limited)status="GitHub request limit reached. Try again later.";
+                else if(e.code==401)status="GitHub rejected saved access. Use Forget access for public releases.";
+                else status="GitHub could not provide this release (HTTP "+e.code+"). Check access or retry later.";
+            }
             catch(SecurityException e){status="Update rejected. The package could not be verified.";}
             catch(Exception e){status="Check failed. You can still play offline.";}
             a.runOnUiThread(()->{

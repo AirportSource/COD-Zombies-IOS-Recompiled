@@ -180,6 +180,7 @@ static void play_frame(u32 frame){
         lastPhase=loc.phase;lastPlayer=loc.player;
     }
     playing=active;
+    hub_account_tick();
     if(room.active||(online_run.action&&online_run.action!=ON_PUBLIC))hub_depart(GetTickCount64());
     else hub_game_frame(active,GetTickCount64());
     if(loc.phase==3)network_match=1;

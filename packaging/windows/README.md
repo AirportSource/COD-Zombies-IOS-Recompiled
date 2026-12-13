@@ -1,4 +1,12 @@
-# Windows v0.3.8
+# Windows v0.3.9
+
+The Hub now asks each Online account separately before sharing results. Switch accounts without sharing history between them. Use a transfer code to continue on another installation. Public update checks no longer need a saved GitHub credential.
+
+- Installer SHA-256 — 2190e7e0fe6629670eee74f92655eaf87619ed0f226f19e901d65492491a7f8b
+- Player SHA-256 — 8e448bd35b32d49bdd5e1851e381aeb9965dd77f081511c038b199f37081b53d
+- Local Microsoft Defender scans found no threats in either file. The Windows update receipt uses ECDSA. An Authenticode certificate was unavailable. SmartScreen may still warn about an unknown publisher.
+
+## Windows v0.3.8 archive
 
 This build smooths remote co-op movement and supports opt-in guest reports, personal match statistics and automatic public Quick Game host detection. See the [update guide](../UPDATES.md) for private repository access.
 

@@ -6,6 +6,8 @@ typedef uint32_t u32;
 static u32 mem[0x4000/4];
 static int layout_ptr(u32 p,u32 n){return p>=0x1000&&p<sizeof mem&&n<=sizeof mem-p&&p%4==0;}
 static u32 rd(u32 p){
+    if(p==0xa17d5c)return 0x3400;
+    if(p==0xa17d64)return 9;
     if(p==0xa15080)return 0x1000;
     if(p==0xa1513c)return 0x2000;
     if(p==0xa1a54c)return 0x1500;
@@ -96,6 +98,46 @@ static void stats_and_guests(void){
     assert(!hub_take(&u,80002)); /* Guest left without a result. */
     puts("PASS public Quick Game, score vs cash, revive delta, counter reset, guest consent, seat recovery and personal result");
 }
+static void account_switches(void){
+    HubUpdate item;
+    char user[32]={0};
+    uint8_t *profile=(uint8_t*)mem+0x3000;
+    memset(profile,0,0x310);
+    strcpy((char*)profile+0x2d5,"Primary");
+    cell(0x3400)=0x2a3e20;cell(0x3938)=1;cell(0x3940)=0x3a00;cell(0x3a58)=0x3b00;
+    hub_account_tick();hub_snapshot(user);assert(!*user);
+    profile[0x2f7]=1;hub_account_tick();hub_snapshot(user);assert(!*user);
+    cell(0x3b24)=2;hub_account_tick();
+    unsigned first=hub_snapshot(user);assert(first&&!strcmp(user,"Primary"));
+    assert(!hub_enabled());
+    hub_registered(2,99000);
+    assert(!hub_take(&item,99010));
+    assert(hub_authorize(first,1));
+    hub_game_frame(0,99100);
+    assert(event(99100,HUB_WAITING,1).account_epoch==first);
+    hub_depart(99150);event(99150,HUB_ABANDONED,1);
+    hub_registered(2,100000);
+    strcpy((char*)profile+0x2d5,"Second");
+    hub_account_tick();
+    unsigned next=hub_snapshot(user);
+    assert(!strcmp(user,"Second")&&next!=first&&!hub_enabled());
+    assert(!hub_authorize(first,1)&&!hub_take(&item,100001));
+    assert(hub_authorize(next,0)&&!atomic_load(&hub_feed.guest_opt));
+    hub_registered(2,100002);
+    item=event(100003,HUB_WAITING,1);assert(item.account_epoch==next);
+    profile[0x2f7]=0;hub_account_tick();
+    hub_snapshot(user);assert(!*user&&!hub_enabled());
+    strcpy((char*)profile+0x2d5,"Primary");profile[0x2f7]=1;
+    hub_account_tick();
+    unsigned back=hub_snapshot(user);
+    assert(back!=first&&!strcmp(user,"Primary")&&!hub_enabled());
+    assert(!hub_authorize(next,1)&&!hub_authorize(first,1));
+    assert(hub_authorize(back,1));
+    strcpy((char*)profile+0x2d5,"With spaces");
+    hub_account_tick();hub_snapshot(user);
+    assert(!strncmp(user,"Player_",7)&&strlen(user)==23&&!hub_enabled());
+    puts("PASS authenticated account selection, A/B/A, delayed jobs, opt-in isolation and logout");
+}
 int main(void){
     HubUpdate u;
     cell(0x1000)=0x2b4784;cell(0x1020)=2;
@@ -139,5 +181,6 @@ int main(void){
     hub_game_frame(1,68000);assert(!hub_take(&u,68000));
     puts("PASS opt-in, lobby, seats, host role, heartbeat, results, exit and expiry");
     stats_and_guests();
+    account_switches();
     return 0;
 }
