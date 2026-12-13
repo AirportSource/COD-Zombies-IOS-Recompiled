@@ -203,38 +203,27 @@ partial class Setup {
         }
     }
     static void UpdateDialog(Form owner){
-        using(var f=ServiceForm("Updates",590,385)){
-            var box=Options(f,"Windows "+Installed.ToString(3)+"  /  Stable releases\nChecks automatically on launch every six hours. Verified downloads are offered when you next start the launcher.");
-            var status=new Label{AutoSize=true,MaximumSize=new Size(510,0),Text="Ready to check"};box.Controls.Add(status);
-            var actions=new FlowLayoutPanel{AutoSize=true};box.Controls.Add(actions);
-            Action<string> check=async replacement=>{
-                if(!box.Enabled)return;
-                box.Enabled=false;status.Text="Checking GitHub Releases…";
+        using(var f=ServiceForm("Updates   /   v"+Installed.ToString(3),424,150)){
+            f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;
+            var actions=new TableLayoutPanel{Dock=DockStyle.Top,Height=70,ColumnCount=2,RowCount=1,
+                Padding=new Padding(16,16,16,6)};
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            var status=new Label{Dock=DockStyle.Fill,Padding=new Padding(18,0,18,8),
+                TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.Gainsboro};
+            f.Controls.Add(status);f.Controls.Add(actions);
+            ServiceButton(actions,"Check Now",async(s,e)=>{
+                if(!actions.Enabled)return;
+                actions.Enabled=false;status.Text="Checking…";
                 try{
-                    var result=await Task.Run(()=>{
-                        if(replacement==""){if(Regular(Reader))File.Delete(Reader);}
-                        else if(replacement!=null)ProtectPath(Reader,replacement);
-                        return TryCheck(true);
-                    });
+                    string result=await Task.Run(()=>TryCheck(true));
                     if(!f.IsDisposed)status.Text=result;
-                }catch(Exception){if(!f.IsDisposed)status.Text="Could not save your access settings.";}
-                finally{if(!f.IsDisposed)box.Enabled=true;}
-            };
-            ServiceButton(actions,"Check now",(s,e)=>check(null));
-            ServiceButton(actions,"Install update",(s,e)=>{
-                if(!Regular(Receipt)){status.Text="No verified download yet.";return;}
+                }finally{if(!f.IsDisposed)actions.Enabled=true;}
+            }).Dock=DockStyle.Fill;
+            ServiceButton(actions,"Install Update",(s,e)=>{
+                if(!Regular(Receipt)){status.Text="No verified update ready. Select Check Now.";return;}
                 if(OfferUpdate(true))f.Close();
-            });
-            box.Controls.Add(new Label{Text="Private testing only · Optional GitHub fine-grained token with Contents read-only for this repository. Leave blank for public releases.",
-                MaximumSize=new Size(510,0),AutoSize=true,Margin=new Padding(3,15,3,3)});
-            var input=Secret(box);
-            var controls=new FlowLayoutPanel{AutoSize=true};box.Controls.Add(controls);
-            ServiceButton(controls,"Save and check",(s,e)=>{
-                string value=input.Text.Trim();input.Clear();
-                if(!Regex.IsMatch(value,@"\Agithub_pat_[A-Za-z0-9_]{20,250}\z")){status.Text="Use a fine-grained GitHub token.";return;}
-                check(value);
-            });
-            ServiceButton(controls,"Forget access",(s,e)=>{input.Clear();check("");});
+            }).Dock=DockStyle.Fill;
             if(owner==null)Application.Run(f);else f.ShowDialog(owner);
         }
     }

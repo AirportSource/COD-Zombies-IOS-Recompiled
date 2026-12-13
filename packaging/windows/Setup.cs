@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("COD Zombies Recompiled")]
-[assembly: AssemblyVersion("0.3.10.0")]
+[assembly: AssemblyVersion("0.3.11.0")]
 [assembly: AssemblyProduct("COD Zombies Recompiled")]
 partial class Setup : Form {
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"COD-Zombies-Recompiled");
@@ -92,18 +92,56 @@ partial class Setup : Form {
             }
         } catch(Exception){LogLine("Optional IPA icon unavailable.");}
     }
-    static void Shortcut(string dest) {
+    static void Shortcut(string dest,bool create) {
+        const string description="Call of Duty: Zombies Recompiled";
+        if(string.IsNullOrEmpty(dest))return;
         string path=Path.Combine(dest,"COD Zombies Recompiled.lnk");
-        if(File.Exists(path))return;
+        bool exists=File.Exists(path);
+        if(exists?!Regular(path):!create)return;
         var script=Type.GetTypeFromProgID("WScript.Shell");
         dynamic shell=Activator.CreateInstance(script);
         dynamic link=shell.CreateShortcut(path);
-        link.TargetPath=Application.ExecutablePath;
-        link.WorkingDirectory=Path.GetDirectoryName(Application.ExecutablePath);
+        string source=Application.ExecutablePath;
+        if(exists){
+            // Repair only the link created by setup, and never pin an older version.
+            string prior=link.TargetPath;
+            if(link.Description!=description||link.Arguments!=""||String.IsNullOrEmpty(prior)||
+               !Path.IsPathRooted(prior)||new Uri(prior).IsUnc||
+               String.Equals(prior,source,StringComparison.OrdinalIgnoreCase))return;
+            if(File.Exists(prior)){
+                if(!Regular(prior)||FileVersionInfo.GetVersionInfo(prior).ProductName!="COD Zombies Recompiled"||
+                    AssemblyName.GetAssemblyName(prior).Version>=Installed)return;
+            }else if(!String.Equals(Path.GetFileName(prior),AssetName,StringComparison.OrdinalIgnoreCase))return;
+        }
+        // Keep manually downloaded launchers usable after Downloads is cleaned.
+        // A verified update already has its own persistent, versioned location.
+        string target=source;
+        if(!String.Equals(Path.GetDirectoryName(source),Cache,StringComparison.OrdinalIgnoreCase)){
+            string folder=Directory.CreateDirectory(Path.Combine(Root,"launcher")).FullName;
+            if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return;
+            target=Path.Combine(folder,AssetName);
+            if(!String.Equals(target,source,StringComparison.OrdinalIgnoreCase)){
+                if(File.Exists(target)&&(!Regular(target)||AssemblyName.GetAssemblyName(target).Version>Installed))return;
+                string temp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".exe");
+                try{
+                    File.Copy(source,temp);
+                    if(Hash(temp)!=Hash(source))throw new InvalidDataException();
+                    if(File.Exists(target))File.Replace(temp,target,null);else File.Move(temp,target);
+                }finally{if(File.Exists(temp))File.Delete(temp);}
+            }
+        }
+        link.TargetPath=target;
+        link.WorkingDirectory=Path.GetDirectoryName(target);
         var icon=Path.Combine(Target,"game.ico");
         if(File.Exists(icon))link.IconLocation=icon+",0";
-        link.Description="Call of Duty: Zombies Recompiled";
+        link.Description=description;
         link.Save();
+    }
+    static bool ActivatePlayer(){
+        if(!Complete(Target,true))return false;
+        try{Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),false);}
+        catch(Exception ex){LogLine("Shortcut update failed: "+ex.HResult.ToString("X8"));}
+        return true;
     }
     static void Clean(string dir) {
         string p=Path.GetFullPath(dir);
@@ -269,7 +307,7 @@ partial class Setup : Form {
                     })));
                     Thread.Sleep(520);
                     if(pin)Invoke(new Action(()=>{
-                        try{Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));}
+                        try{Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),true);}
                         catch(Exception){MessageBox.Show(this,"Could not create the shortcut. You can still open the EXE to play.",Text);}
                     }));
                     Play(false);
@@ -303,10 +341,10 @@ partial class Setup : Form {
                 try{if(!gate.WaitOne(0)){if(!cli)MessageBox.Show("Setup is already running.","COD Zombies Recompiled");return 8;}}catch(AbandonedMutexException){}
                 if(args.Length==2&&args[0]=="--prepare"){Install(args[1],(n,msg)=>LogLine(n+" "+msg));return 0;}
                 if(args.Length==2&&args[0]=="--notices"){if(File.Exists(args[1]))return 4;CopyResource("notices",args[1]);return 0;}
-                if(args.Length==1&&args[0]=="--update")return Complete(Target,true)?0:3;
+                if(args.Length==1&&args[0]=="--update")return ActivatePlayer()?0:3;
                 if(args.Length==1&&args[0]=="--check")return Complete(Target)?0:3;
                 if(args.Length==1&&args[0]=="--run-test")return Complete(Target)?Play(true):3;
-                if(args.Length==0&&Complete(Target,true))return Play(false);
+                if(args.Length==0&&ActivatePlayer())return Play(false);
                 if(cli)return 5;
                 Application.Run(new Setup());return 0;
             }

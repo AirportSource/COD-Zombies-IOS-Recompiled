@@ -1,4 +1,12 @@
-# Windows v0.3.10
+# Windows v0.3.11
+
+The launcher shows the current version in Updates, offers public downloads without a GitHub login and repairs the desktop shortcut after a verified upgrade. If an older launcher fails at the Windows attachment check, open the new EXE once to upgrade. See [Windows recovery](../UPDATES.md#windows-recovery).
+
+- Installer SHA-256 — `a8cf0f3e1fb158b3ab6fb9ab7c36c7c93b125ec2c0a06fc8484874f77c343978`
+- Player SHA-256 — `62ffb202558367157a11f8c892179721110cbb9405f650def484be403bc45036`
+- Local Microsoft Defender scans reported no threats in either file. Both v0.3.9 and v0.3.10 accepted the release receipt and file in isolated Windows tests. The EXE has no Authenticode publisher signature.
+
+## Windows v0.3.10 archive
 
 The launcher checks the transfer format and checksum before contacting the Hub. Redemption sends a single-use proof. Use **Sign out others** to revoke other Hub links for the current profile. This does not sign out the external Online account.
 

@@ -2,13 +2,13 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.10/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.10/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.10/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.11/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.11/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.11/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**[v0.3.10](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.10)** adds local transfer checks, encrypted Hub credentials on Android and a way to sign out other installations.
+**[v0.3.11](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.11)** simplifies public updates, repairs the Windows desktop shortcut and smooths guest movement on co-op hosts.
 
-Upgrading from v0.3.6 or earlier requires one manual download. Keep your existing Android variant or open the new Windows EXE to reuse your verified import.
+If an older Windows launcher reports “Update not verified”, close the game and open the new EXE once. Your verified import is reused. On Android, keep the same ARM variant. Upgrading from v0.3.6 or earlier requires a manual download.
 
-> **Windows** — The v0.3.10 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
+> **Windows** — The v0.3.11 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
 
 ## Community Hub and updates
 
@@ -18,7 +18,7 @@ Open **Community Hub** to browse [codzrecompiled.win](https://codzrecompiled.win
 
 Update both devices to v0.3.10 or later. Select **Transfer code** on the linked device. Sign in with the same Online name on the new device and enter the private `HUB-` code within ten minutes. It works once. If you lose a device, use **My account → Sign out others** from a trusted linked installation. This also cancels pending transfers. [Hub setup](browser)
 
-The launcher checks for stable GitHub releases at startup and downloads a compatible update in the background. After a successful check it waits six hours before checking again. Open **Updates** to check manually or confirm installation. Private testing requires individual repository read access. See the [update guide](packaging/UPDATES.md).
+The launcher checks for stable GitHub releases at startup and downloads a compatible update in the background. After a successful check it waits six hours before checking again. Open **Updates** and select **Check Now** or **Install Update**. No GitHub account is required. See the [update guide](packaging/UPDATES.md).
 
 The [data audit](docs/community-data) describes the original service. Updated clients report the round, score, kills, headshots and available revive counts. Guest results arrive at game over. Solo, private and LAN games stay off the board. Imported save counters stay separate.
 

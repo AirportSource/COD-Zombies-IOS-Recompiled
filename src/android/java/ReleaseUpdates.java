@@ -5,59 +5,40 @@ import android.content.*;
 import android.content.pm.*;
 import android.net.Uri;
 import android.provider.Settings;
-import android.security.keystore.*;
-import android.util.Base64;
 import android.widget.*;
 import java.io.*;
 import java.net.*;
-import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 import java.util.concurrent.*;
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
-/** One channel per package, with no shared GitHub credentials. */
+/** Public stable releases, one channel per Android package. */
 public final class ReleaseUpdates extends BroadcastReceiver {
     static final String API="https://api.github.com/repos/AirportSource/COD-Zombies-IOS-Recompiled/releases/";
-    static final String KEY="codz.update-reader";
     static final ExecutorService queue=Executors.newSingleThreadExecutor();
     static final int MAX=64*1024*1024;
-    private static volatile String status="Check for stable releases";
+    private static volatile String status="";
     private static volatile boolean ready;
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("release-updates",0);}
     private static File file(Context c){return new File(c.getCacheDir(),"update.apk");}
-    private static String reader(Context c,String replacement)throws Exception{
-        if(replacement!=null&&replacement.isEmpty()){prefs(c).edit().remove("reader").commit();return "";}
-        String value=prefs(c).getString("reader","");
-        if(value.isEmpty()&&replacement==null)return "";
-        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
-        if(!ks.containsAlias(KEY)){
-            KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
-            gen.init(new KeyGenParameterSpec.Builder(KEY,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());gen.generateKey();
-        }
-        Key key=ks.getKey(KEY,null);
-        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-        if(replacement!=null){
-            if(!replacement.matches("github_pat_[A-Za-z0-9_]{20,250}"))throw new IOException();
-            cipher.init(Cipher.ENCRYPT_MODE,key);
-            String data=Base64.encodeToString(cipher.getIV(),2)+"."+Base64.encodeToString(cipher.doFinal(replacement.getBytes("UTF-8")),2);
-            if(!prefs(c).edit().putString("reader",data).commit())throw new IOException();
-            return replacement;
-        }
-        String[] parts=value.split("\\.");
-        cipher.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,Base64.decode(parts[0],2)));
-        return new String(cipher.doFinal(Base64.decode(parts[1],2)),"UTF-8");
+    // Retire only the old updater credential. Hub accounts have separate keys.
+    private static void retireLegacyAccess(SharedPreferences p){
+        if(!p.contains("reader"))return;
+        p.edit().remove("reader").apply();
+        try{
+            KeyStore keys=KeyStore.getInstance("AndroidKeyStore");
+            keys.load(null);
+            keys.deleteEntry("codz.update-reader");
+        }catch(Exception ignored){} // Public downloads do not require the keystore.
     }
     private static class Access extends IOException {
         final int code;
         final boolean limited;
         Access(int code,boolean limited){this.code=code;this.limited=limited;}
     }
-    private static void fetch(String route,String token,OutputStream out,int limit)throws IOException{
+    private static void fetch(String route,OutputStream out,int limit)throws IOException{
         URL url=new URL(API+route);
         for(int hop=0;hop<4;hop++){
             String h=url.getHost().toLowerCase(Locale.ROOT);
@@ -68,7 +49,6 @@ public final class ReleaseUpdates extends BroadcastReceiver {
                 http.setInstanceFollowRedirects(false);http.setConnectTimeout(6000);http.setReadTimeout(18000);
                 http.setRequestProperty("User-Agent","ZombiesRecompiled-Android");
                 http.setRequestProperty("Accept",route.equals("latest")?"application/vnd.github+json":"application/octet-stream");
-                if(hop==0&&!token.isEmpty())http.setRequestProperty("Authorization","Bearer "+token);
                 int code=http.getResponseCode();
                 if(code==302||code==307){url=new URL(url,http.getHeaderField("Location"));continue;}
                 if(code==401||code==403||code==404||code==429)
@@ -105,26 +85,16 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         SharedPreferences p=prefs(c);
         return validate(c,file(c),p.getString("tag",""),p.getString("digest",""),p.getLong("size",0));
     }
-    private static void check(Context c,boolean manual,String replacement)throws Exception{
+    private static void check(Context c,boolean manual)throws Exception{
         SharedPreferences p=prefs(c);
+        retireLegacyAccess(p);
         ready=cached(c);
         if(ready)status="Ready to install "+p.getString("tag","");
-        else status="No pending update";
+        else status="";
         long now=System.currentTimeMillis(),last=p.getLong("last",0);
         if(!manual&&now>=last&&now-last<6*3600000L)return;
-        // Keep explicit Save/Forget actions. A public check should not require
-        // a working private token or even access to the Android Keystore.
-        if(replacement!=null)reader(c,replacement);
-        String token="";
         ByteArrayOutputStream data=new ByteArrayOutputStream();
-        try{fetch("latest","",data,1048576);}
-        catch(Access e){
-            if(e.code==429||!p.contains("reader"))throw e;
-            token=reader(c,null);
-            if(token.isEmpty())throw e;
-            data.reset();
-            fetch("latest",token,data,1048576);
-        }
+        fetch("latest",data,1048576);
         JSONObject release=new JSONObject(data.toString("UTF-8"));
         String tag=release.getString("tag_name");
         if(!tag.startsWith("v")||release.getBoolean("draft")||release.getBoolean("prerelease"))throw new IOException();
@@ -146,7 +116,7 @@ public final class ReleaseUpdates extends BroadcastReceiver {
             status="Downloading "+tag+"…";
             File tmp=new File(c.getCacheDir(),"update.tmp.apk");
             try{
-                try(FileOutputStream dst=new FileOutputStream(tmp)){fetch("assets/"+id,token,dst,(int)len);}
+                try(FileOutputStream dst=new FileOutputStream(tmp)){fetch("assets/"+id,dst,(int)len);}
                 if(!validate(c,tmp,ver,hash,len)||!tmp.renameTo(file(c)))throw new SecurityException();
                 p.edit().putString("digest",hash).putString("tag",ver).putLong("size",len).putLong("last",now).commit();
                 ready=true;status="Ready to install "+tag;return;
@@ -154,37 +124,49 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         }
         status="No compatible APK in "+tag;
     }
+    static String installedLabel(Context c){
+        try{return "    /    v"+c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
+        catch(PackageManager.NameNotFoundException ignored){return "";}
+    }
     static void start(Activity a){run(a,false,null,null);}
-    private static void run(Activity a,boolean manual,String token,TextView output){
+    private static void run(Activity a,boolean manual,LinearLayout actions,TextView output){
         Context c=a.getApplicationContext();
         queue.execute(()->{
-            try{check(c,manual,token);}
+            try{check(c,manual);}
             catch(Access e){
                 if(ready)status="A verified update is ready.";
                 else if(e.limited)status="GitHub request limit reached. Try again later.";
-                else if(e.code==401)status="GitHub rejected saved access. Use Forget access for public releases.";
-                else status="GitHub could not provide this release (HTTP "+e.code+"). Check access or retry later.";
+                else status="Release unavailable (HTTP "+e.code+"). Try again later.";
             }
             catch(SecurityException e){status="Update rejected. The package could not be verified.";}
             catch(Exception e){status="Check failed. You can still play offline.";}
             a.runOnUiThread(()->{
                 if(a.isFinishing()||a.isDestroyed())return;
-                if(output!=null)output.setText(status);
+                if(output!=null){
+                    output.setText(status);
+                    for(int i=0;i<actions.getChildCount();i++)actions.getChildAt(i).setEnabled(true);
+                }
                 if(ready&&!manual)Toast.makeText(a,status+" · Open Updates",Toast.LENGTH_LONG).show();
             });
         });
     }
     static void show(Activity a){
         LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
+        int gap=NightTheme.dp(a,8);
+        form.setPadding(gap,gap,gap,gap);
         ScrollView scroll=new ScrollView(a);scroll.addView(form);
-        String installed="";
-        try{installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception ignored){}
-        CommunityPanel.label(a,form,"Android "+installed+"    /    Stable releases · Checked on launch every 6 hours. Android confirms installation.");
-        TextView state=CommunityPanel.label(a,form,status);
         LinearLayout actions=new LinearLayout(a);form.addView(actions);
-        CommunityPanel.button(a,actions,"Check now",()->{state.setText("Checking…");run(a,true,null,state);});
-        CommunityPanel.button(a,actions,"Install update",()->{
-            if(!ready){state.setText("No verified update ready. Check again shortly.");return;}
+        TextView state=CommunityPanel.label(a,form,status);
+        state.setGravity(android.view.Gravity.CENTER);
+        state.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        Button check=CommunityPanel.button(a,actions,"Check Now",()->{
+            for(int i=0;i<actions.getChildCount();i++)actions.getChildAt(i).setEnabled(false);
+            state.setText("Checking…");
+            run(a,true,actions,state);
+        });
+        ((LinearLayout.LayoutParams)check.getLayoutParams()).setMarginEnd(gap);
+        CommunityPanel.button(a,actions,"Install Update",()->{
+            if(!ready){state.setText("No verified update ready. Select Check Now.");return;}
             if(a instanceof NativeGameActivity){state.setText("Close the game and use Updates on the start screen.");return;}
             if(!a.getPackageManager().canRequestPackageInstalls()){
                 try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}
@@ -194,16 +176,7 @@ public final class ReleaseUpdates extends BroadcastReceiver {
             state.setText("Verifying package…");
             queue.execute(()->install(a,state));
         });
-        CommunityPanel.label(a,form,"Private testing only · Optional personal GitHub token. Restrict it to this repository with Contents read-only. Never use your game password.");
-        EditText token=CommunityPanel.secret(a,form,prefs(a).contains("reader")?"Access saved":"github_pat_…");
-        LinearLayout access=new LinearLayout(a);form.addView(access);
-        CommunityPanel.button(a,access,"Save & check",()->{
-            String value=token.getText().toString().trim();token.setText("");
-            if(!value.matches("github_pat_[A-Za-z0-9_]{20,250}")){state.setText("Use a fine-grained read-only token.");return;}
-            state.setText("Checking…");run(a,true,value,state);
-        });
-        CommunityPanel.button(a,access,"Forget access",()->{token.setText("");token.setHint("github_pat_…");run(a,true,"",state);});
-        CommunityPanel.show(NightTheme.dialog(a,"Updates",scroll,"Close",null,null));
+        CommunityPanel.show(NightTheme.dialog(a,"Updates",scroll,null,null,null));
     }
     private static void install(Activity a,TextView state){
         int id=-1;PackageInstaller pi=a.getPackageManager().getPackageInstaller();

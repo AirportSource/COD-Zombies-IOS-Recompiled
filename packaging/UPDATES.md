@@ -4,18 +4,24 @@ Starting with v0.3.7, the launchers check the latest stable GitHub Release at st
 
 ## Public downloads
 
-Public releases require no GitHub account. The launcher checks GitHub anonymously first and consults saved access only if GitHub denies the release request. The game profile and the Community Hub device link are independent of GitHub.
+Select **Check Now** to check for a newer release and download it. Select **Install Update** to confirm installation. On Android, install from the start screen and confirm the system prompt.
 
-On v0.3.7 and v0.3.8, a saved token can prevent a public check. Select **Updates → Forget access** to clear that token and retry. If GitHub has limited requests, wait before checking again. On Windows, these two versions can also fail at the final Windows attachment check after a successful download. If that happens, download the latest installer from this repository's [Releases](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest), close the game and run the new installer once. Keep Windows security checks enabled and point existing shortcuts to the new installer.
+The Windows launcher and both Android variants use public GitHub downloads. They remove obsolete local update credentials during checks. Game profiles and Community Hub links are independent. If GitHub limits requests, wait before checking again.
 
-## Private testing
+## Windows recovery
 
-Each tester needs access to the private repository. In **Updates**, enter a personal fine-grained GitHub token restricted to this repository with **Contents: Read-only**. The launcher protects it locally using Windows DPAPI or Android Keystore. Never put tokens in release assets, logs or source control. Use **Forget access** to clear the saved token. Public releases can be checked without a token. Hub pairing is separate.
+Older Windows launchers can fail during the Windows attachment check after GitHub finishes sending the file. If this happens, close the game and open the latest official EXE from [Releases](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest) once. No new IPA import is needed for a verified installation. Keep Windows security checks enabled.
+
+Starting with v0.3.11, the Updates title shows the running version. When the launcher validates a newer player, it also updates an existing setup-created desktop shortcut. A manually downloaded EXE is kept in `%LOCALAPPDATA%\COD-Zombies-Recompiled\launcher` for this shortcut. Updates installed through the launcher already have a persistent copy in `updates`. Shortcuts with custom arguments and deleted shortcuts are left alone.
+
+## Android installation
+
+Reopen the app after the Android installation prompt closes. Check the version printed below **Game setup**. A download marked **Ready to install** still requires installation.
 
 ## Publisher checklist
 
 1. Set matching version numbers for the Windows setup, player and both Android builds. Increment the Android version code and keep the existing package IDs and signing key. Use fresh build directories. The scripts need external project inputs, compilers and signing material.
-2. On the Windows build account, set `CODZ_SIGN_THUMBPRINT` to the thumbprint of the trusted code-signing certificate in the current user's personal store. Run `python packaging/windows/build.py <external-inputs> <empty-build> --require-signing`. This signs, timestamps and verifies both player and installer. Versions 0.3.7 through 0.3.10 lack Authenticode signatures. The update receipt below still verifies the exact EXE and version. [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can still warn about a new file.
+2. On the Windows build account, set `CODZ_SIGN_THUMBPRINT` to the thumbprint of the trusted code-signing certificate in the current user's personal store. Run `python packaging/windows/build.py <external-inputs> <empty-build> --require-signing`. This signs, timestamps and verifies both player and installer. Versions 0.3.7 through 0.3.11 lack Authenticode signatures. The update receipt below still verifies the exact EXE and version. [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can still warn about a new file.
 3. Build Android with `pwsh -File packaging/android/build.ps1 -Workspace <workspace> -Build <empty-build> -Output <release-directory>`. Use the original signing account. Verify both APK signatures against the previous release.
 4. After the last change to the Windows EXE, run `pwsh -File packaging/windows/SignRelease.ps1 -Installer <path-to-final-exe> -Version X.Y.Z` on the release signing account. Include its single output line beginning with `CODZ-Windows-v1` unchanged on its own line in the release description. The embedded public key verifies the tag and EXE digest. This separate signature does not establish a Windows publisher identity.
 5. Attach the following files to a draft release. Compare GitHub's SHA-256 digests with local files before publishing it as the latest stable release.

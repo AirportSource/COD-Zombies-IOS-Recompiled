@@ -11,7 +11,7 @@ TOOLS = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
 CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-VERSION = '0.3.10'
+VERSION = '0.3.11'
 PLAYER = 'Player-' + VERSION + '-airfield.exe'
 SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
 SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
@@ -58,7 +58,7 @@ def sign(file):
 
 def notices():
     with zipfile.ZipFile(OUT/'Notices.zip','w',zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('NOTICE.txt',"""Call of Duty Zombies Recompiled 0.3.10 / Windows x64
+        archive.writestr('NOTICE.txt',f"""Call of Duty Zombies Recompiled {VERSION} / Windows x64
 Independent compatibility project. Game and trademarks belong to their respective owners.
 No game license is provided. Use your own lawful copy. Do not redistribute imported or generated files.
 Platform adapters based on aurelioochoa/codwawzpc (MPL-2.0) with local modifications.

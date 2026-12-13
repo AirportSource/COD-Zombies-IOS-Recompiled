@@ -18,7 +18,6 @@ partial class Setup {
     const string AssetName="COD-Zombies-Recompiled-Windows-x64.exe";
     static readonly Version Installed=Assembly.GetExecutingAssembly().GetName().Version;
     static readonly string Cache=Path.Combine(Root,"updates");
-    static readonly string Reader=Path.Combine(Root,"github-reader.dat");
     static readonly string Receipt=Path.Combine(Cache,"latest.txt");
     [ComImport,Guid("73db1241-1e85-4581-8e4f-a81e1d0f8c57"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface Attachment {
@@ -115,7 +114,7 @@ partial class Setup {
             }
         }catch(Exception){if(manual)MessageBox.Show("The update could not be opened. Check Windows Security and retry.");return false;}
     }
-    static void Fetch(string route,string reader,Stream dest,long limit){
+    static void Fetch(string route,Stream dest,long limit){
         var uri=new Uri(Api+route);
         for(int hop=0;hop<4;hop++){
             if(uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo!=""||
@@ -124,7 +123,6 @@ partial class Setup {
             var req=(HttpWebRequest)WebRequest.Create(uri);
             req.AllowAutoRedirect=false;req.Timeout=8000;req.ReadWriteTimeout=20000;
             req.UserAgent="ZombiesRecompiled-Windows";req.Accept=route=="latest"?"application/vnd.github+json":"application/octet-stream";
-            if(hop==0&&reader!="")req.Headers["Authorization"]="Bearer "+reader;
             using(var res=(HttpWebResponse)req.GetResponse()){
                 if((int)res.StatusCode==302||(int)res.StatusCode==307){uri=new Uri(uri,res.Headers["Location"]);continue;}
                 if((int)res.StatusCode!=200||res.ContentLength>limit)throw new InvalidDataException();
@@ -142,23 +140,16 @@ partial class Setup {
         using(var mutex=new Mutex(false,@"Local\CODZ.Recompiled.Updates")){
             try{if(!mutex.WaitOne(0))return "An update check is already running.";}catch(AbandonedMutexException){}
             try{
+                // Discard the retired updater credential without touching Hub accounts.
+                try{
+                    string old=Path.Combine(Root,"github-reader.dat");
+                    if(Regular(old))File.Delete(old);
+                }catch(IOException){}catch(UnauthorizedAccessException){}
                 string last=Path.Combine(Cache,"last.txt");
                 if(!manual&&Regular(last)&&File.GetLastWriteTimeUtc(last)>DateTime.UtcNow.AddHours(-6))return "Checked recently";
-                string token="";
                 dynamic release;
                 using(var data=new MemoryStream()){
-                    // A previously saved private token can be expired or revoked.
-                    // Public releases do not need it, even for the binary.
-                    try{Fetch("latest","",data,1048576);}
-                    catch(WebException e){
-                        var response=e.Response as HttpWebResponse;
-                        if(response==null||!NeedsAccess((int)response.StatusCode)||!Regular(Reader))throw;
-                        response.Dispose();
-                        token=ProtectPath(Reader,null);
-                        if(token.Length==0)throw new InvalidDataException();
-                        data.SetLength(0);
-                        Fetch("latest",token,data,1048576);
-                    }
+                    Fetch("latest",data,1048576);
                     release=new JavaScriptSerializer().DeserializeObject(Encoding.UTF8.GetString(data.ToArray()));
                 }
                 string tag=release["tag_name"];
@@ -180,10 +171,15 @@ partial class Setup {
                     string temp=Path.Combine(Cache,Guid.NewGuid().ToString("N")+".download.exe");
                     try{
                         using(var dst=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                            Fetch("assets/"+id,token,dst,length);
-                        if(new FileInfo(temp).Length!=length||Hash(temp)!=digest.Substring(7))throw new InvalidDataException();
-                        CheckAttachment(temp,tag);
-                        if(!Regular(temp)||Hash(temp)!=digest.Substring(7))throw new InvalidDataException();
+                            Fetch("assets/"+id,dst,length);
+                        if(new FileInfo(temp).Length!=length||Hash(temp)!=digest.Substring(7))
+                            return "Download incomplete or damaged. Select Check Now to retry.";
+                        try{CheckAttachment(temp,tag);}
+                        catch(Exception e){
+                            return "Windows could not verify the file (0x"+e.GetBaseException().HResult.ToString("X8")+"). Check Windows Security.";
+                        }
+                        if(!Regular(temp)||Hash(temp)!=digest.Substring(7))
+                            return "The file changed or was removed during the Windows check. Update refused.";
                         string path=Path.Combine(Cache,tag+".exe");
                         if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
                         Atomic(Receipt,Encoding.ASCII.GetBytes(tag+"\n"+digest.Substring(7)+"\n"+m.Groups[1].Value));
@@ -195,7 +191,6 @@ partial class Setup {
             }finally{mutex.ReleaseMutex();}
         }
     }
-    static bool NeedsAccess(int code){return code==401||code==403||code==404;}
     static string TryCheck(bool manual){
         try{return CheckUpdate(manual);}
         catch(WebException e){
@@ -204,11 +199,13 @@ partial class Setup {
                 int code=(int)r.StatusCode;bool limited=code==429||r.Headers["X-RateLimit-Remaining"]=="0";
                 r.Dispose();
                 if(limited)return "GitHub request limit reached. Try again later.";
-                if(code==401)return "GitHub rejected saved access. Use Forget access for public releases.";
-                if(NeedsAccess(code))return "GitHub could not provide this release (HTTP "+code+"). Check access or retry later.";
+                return "Release unavailable (HTTP "+code+"). Try again later.";
             }
             return "Cannot reach GitHub. Offline play is available.";
-        }catch(Exception){return "Update not verified. Your current version is unchanged.";}
+        }catch(UnauthorizedAccessException){return "Windows denied access to the update folder.";}
+        catch(InvalidDataException){return "Invalid GitHub release data. Update refused.";}
+        catch(IOException e){return "Cannot save the update (0x"+e.HResult.ToString("X8")+"). Check disk space and permissions.";}
+        catch(Exception e){return "Update check failed (0x"+e.GetBaseException().HResult.ToString("X8")+"). Current version kept.";}
     }
     static void BackgroundCheck(){
         new Thread(()=>{TryCheck(false);}){IsBackground=false,Name="Stable release check"}.Start();

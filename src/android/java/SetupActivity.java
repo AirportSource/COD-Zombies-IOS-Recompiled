@@ -103,7 +103,7 @@ public final class SetupActivity extends Activity {
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(24),dp(15),dp(24),dp(15));
         root.addView(form,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
         form.addView(NightTheme.heading(this,"Game setup"));
-        text(form,"ANDROID ARM32    /    iOS 1.5.0",13,NightTheme.EMBER,true,0).setLetterSpacing(.08f);
+        text(form,"ANDROID ARM32"+ReleaseUpdates.installedLabel(this)+"    /    iOS 1.5.0",13,NightTheme.EMBER,true,0).setLetterSpacing(.08f);
         text(form,"Select your own Call of Duty: Zombies iOS 1.5.0 IPA. The files are verified and stored on this device.",15,GRAY,false,5);
         status=text(form,"Checking local files…",14,LIGHT,true,15);
         bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);

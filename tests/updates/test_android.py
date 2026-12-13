@@ -11,19 +11,23 @@ def signature(path):
     return re.findall('certificate SHA-256 digest: ([a-f0-9]{64})',report)
 for variant,abi,suffix in [('ARM64','arm64-v8a','.arm64'),('ARM32','armeabi-v7a','')]:
     name='COD-Zombies-Recompiled-Android-'+variant+'.apk'
-    old=releases/'v0.3.9'/name
-    new=releases/'v0.3.10'/name
+    old=releases/'v0.3.10'/name
+    new=(Path(sys.argv[3]).resolve() if len(sys.argv)>3 else releases/'v0.3.11')/name
     previous=sp.check_output([bt/'aapt2.exe','dump','badging',old]).decode('utf-8')
-    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='8' versionName='0.3.9'" in previous
+    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='9' versionName='0.3.10'" in previous
     original=signature(old)
     assert len(original)==1 and signature(new)==original
     meta=sp.check_output([bt/'aapt2.exe','dump','badging',new]).decode('utf-8')
-    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='9' versionName='0.3.10'" in meta
+    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='10' versionName='0.3.11'" in meta
     assert 'android.permission.REQUEST_INSTALL_PACKAGES' in meta
     with zipfile.ZipFile(new) as z:
         assert [x for x in z.namelist() if x.endswith('.so')]==['lib/'+abi+'/libcodz.so']
         assert b'Java_org_codex_codz_nativearm32_HubReporter_identity' in z.read('lib/'+abi+'/libcodz.so')
         dex=z.read('classes.dex')
+        for label in (b'Check Now',b'Install Update',b'installedLabel'):
+            assert label in dex, label
+        for obsolete in (b'Private testing only',b'github_pat_',b'Forget access',b'Save & check'):
+            assert obsolete not in dex, obsolete
         for s in [b'codzrecompiled.win',b'ReleaseUpdates;',b'CommunityPanel;',b'HubReporter;',b'/api/result',b'/api/participant',b'/api/enroll',b'/api/transfer',b'/api/unlink-others',b'HubVault;',b'CODZ/proof/2/',b'codz.hub.v2']:
             assert s in dex
     with tempfile.TemporaryDirectory() as tmp:
