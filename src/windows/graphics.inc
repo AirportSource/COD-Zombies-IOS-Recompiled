@@ -3,13 +3,20 @@
 #include "display.inc"
 #include "wide.inc"
 void decode_pvr(const void *,unsigned,unsigned,unsigned,unsigned char *);
-static GLuint icon;
+#include "touch_hud.inc"
+static GLuint icon,hud_atlas;
+static u32 hud_uv;
+static int secondary_client;
 typedef void (APIENTRY *TextureUnitProc)(GLenum);
 static TextureUnitProc select_texture,select_client;
 
-static int skip_icon(void){
+static GLuint bound_texture(void){
     GLint id=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&id);
-    return icon&&(GLuint)id==icon&&glIsEnabled(GL_TEXTURE_2D);
+    return (GLuint)id;
+}
+static void forget_texture(GLuint id){
+    if(id==icon)icon=0;
+    if(id==hud_atlas)hud_atlas=0;
 }
 static HDC dc;
 static HGLRC gl;
@@ -143,10 +150,18 @@ static u32 graphics(u32 t,u32 *r){
     case 0x47b0c:glColorMask(a,b,d,e);break;
     case 0x47ac0:case 0x47af8:{
         TextureUnitProc fn=t==0x47ac0?select_texture:select_client;
-        if(fn)fn(a);else reason=t;break;
+        if(fn){
+            fn(a);
+            if(t==0x47af8)secondary_client=a!=0x84c0; /* GL_TEXTURE0 */
+        }else reason=t;
+        break;
     }
     case 0x47b80:glGenTextures(a,span(b,4ull*a));break;
-    case 0x47b2c:glDeleteTextures(a,span(b,4ull*a));break;
+    case 0x47b2c:{
+        const void *ids=span(b,4ull*a);
+        for(u32 i=0;i<a;i++)forget_texture(((const GLuint __unaligned *)ids)[i]);
+        glDeleteTextures(a,ids);break;
+    }
     case 0x47cc8:case 0x47cd0:glTexParameteri(a,b,d);break;
     case 0x47cac:case 0x47cb4:glTexEnvi(a,b,d);break;
     case 0x47ac8:glAlphaFunc(a,(int)b/65536.f);break;
@@ -200,6 +215,7 @@ static u32 graphics(u32 t,u32 *r){
         if(!out)exit(17);
         decode_pvr(span(src,size),two,e,height,out);
         if(d<=0x8c01)for(u32 i=0;i<e*height;i++)out[4*i+3]=255;
+        if(!b&&a==GL_TEXTURE_2D)forget_texture(bound_texture());
         glTexImage2D(a,b,GL_RGBA,e,height,border,GL_RGBA,GL_UNSIGNED_BYTE,out);
         free(out);break;
     }
@@ -207,12 +223,18 @@ static u32 graphics(u32 t,u32 *r){
         u32 sp=r[13],height=word(sp),border=word(sp+4),form=word(sp+8),type=word(sp+12),ptr=word(sp+16);
         if(e>8192||height>8192){reason=t;return 0;}
         if(!b&&a==GL_TEXTURE_2D){
-            GLint id=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&id);
-            if(icon==id)icon=0;
-            if(e==32&&height==32&&form==GL_RGB&&type==GL_UNSIGNED_BYTE&&ptr){
-                u32 hash=2166136261u;
-                for(int i=0;i<3072;i++)hash=(hash^ACCESS(uint8_t,ptr+i))*16777619u;
-                if(hash==0xa9744513u)icon=id;
+            GLuint id=bound_texture();
+            forget_texture(id);
+            if(ptr&&type==GL_UNSIGNED_BYTE){
+                int marker=e==32&&height==32&&form==GL_RGB;
+                int atlas=e==512&&height==1024&&form==GL_RGBA;
+                if(marker||atlas){
+                    u32 len=e*height*(marker?3:4),hash=2166136261u;
+                    const unsigned char *data=span(ptr,len);
+                    for(u32 i=0;i<len;i++)hash=(hash^data[i])*16777619u;
+                    if(marker&&hash==0xa9744513u)icon=id;
+                    if(atlas&&hash==0x10de2458u)hud_atlas=id;
+                }
             }
         }
         glTexImage2D(a,b,d,e,height,border,form,type,ptr?span(ptr,(uint64_t)e*height*4):NULL);break;
@@ -249,12 +271,18 @@ static u32 graphics(u32 t,u32 *r){
         e=resolve(arrayBuffer,e);
         fixedVertex=b==0x140c?e:0;vertexSize=a;vertexStride=d;
         if(!fixedVertex)glVertexPointer(a,b,d,span(e,1));break;
-    case 0x47ca0:glTexCoordPointer(a,b,d,span(resolve(arrayBuffer,e),1));break;
+    case 0x47ca0:
+        e=resolve(arrayBuffer,e);
+        if(!secondary_client)hud_uv=a==2&&b==GL_SHORT&&(!d||d==4)?e:0;
+        glTexCoordPointer(a,b,d,span(e,1));break;
     case 0x47b10:glColorPointer(a,b,d,span(resolve(arrayBuffer,e),1));break;
     case 0x47c38:glNormalPointer(a,b,span(resolve(arrayBuffer,d),1));break;
-    case 0x47b48:if(skip_icon())break;convert_vertices(b+d);glDrawArrays(a,b,d);break;
+    case 0x47b48:
+        if(icon&&bound_texture()==icon&&glIsEnabled(GL_TEXTURE_2D))break;
+        convert_vertices(b+d);glDrawArrays(a,b,d);break;
     case 0x47b4c:{
-        if(skip_icon())break;
+        GLuint texture=bound_texture();
+        if(icon&&texture==icon&&glIsEnabled(GL_TEXTURE_2D))break;
         e=resolve(indexBuffer,e);
         if(d!=GL_UNSIGNED_SHORT&&d!=GL_UNSIGNED_BYTE){reason=t;return 0;}
         /* Validate the complete index stream once. Only 16.16 vertices
@@ -269,30 +297,12 @@ static u32 graphics(u32 t,u32 *r){
             const uint8_t *idx=stream;
             for(u32 i=0;i<b;i++)if(idx[i]>maxIndex)maxIndex=idx[i];
         }
-        /* Damage flashes prefix two full-screen quads to this batch.
-         * Locate the 7 control quads by geometry, then validate every
-         * index before excluding them. Keep the flash and ammo intact. */
-        if(!mobile_hud&&vertexStride==20&&maxIndex>=27&&b>=42&&d==GL_UNSIGNED_SHORT&&
-           maxIndex<1024&&layout_ptr(fixedVertex,(maxIndex+1)*20)){
-            const uint16_t __unaligned *idx=stream;
-            for(u32 cut=0;cut+42<=b;cut+=6){
-                u32 base=idx[cut];
-                for(int j=1;j<6;j++)if(idx[cut+j]<base)base=idx[cut+j];
-                if(base+27>maxIndex)continue;
-                u32 q=fixedVertex+base*20;
-                if(word(q+4)!=7577||word(q+164)!=7577||word(q+404)!=27033||
-                   abs((int)word(q)-(32767-MulDiv(123,65534,game_width)))>3||
-                   abs((int)word(q+160)-(-32767+MulDiv(17,65534,game_width)))>3||
-                   abs((int)word(q+400)+MulDiv(164-(game_width&1),32767,game_width))>3)continue;
-                int valid=1;
-                for(int j=0;j<42;j++)if((u32)idx[cut+j]-base>=28)valid=0;
-                if(!valid)continue;
-                if(cut){convert_vertices(maxIndex+1);glDrawElements(a,cut,d,stream);}
-                e+=(cut+42)*2;b-=cut+42;break;
-            }
-            if(!b)break;
-        }
-        convert_vertices(maxIndex+1);glDrawElements(a,b,d,span(e,(uint64_t)b*(d==GL_UNSIGNED_SHORT?2:1)));break;
+        convert_vertices(maxIndex+1);
+        if(hud_atlas&&texture==hud_atlas&&a==GL_TRIANGLES&&d==GL_UNSIGNED_SHORT&&
+           vertexStride==20&&vertexSize==3&&layout_ptr(hud_uv,(maxIndex+1)*4)&&glIsEnabled(GL_TEXTURE_2D)){
+            draw_pc_hud(stream,b,span(hud_uv,(maxIndex+1)*4));
+        }else glDrawElements(a,b,d,stream);
+        break;
     }
     case 0x47c7c:glRotatef((int)a/65536.f,(int)b/65536.f,(int)d/65536.f,(int)e/65536.f);break;
     case 0x47c88:glScalef((int)a/65536.f,(int)b/65536.f,(int)d/65536.f);break;

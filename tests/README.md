@@ -5,12 +5,16 @@ Run from the repository root using Python 3. Windows tests use Clang from the de
 ~~~powershell
 python -B tests/navigation/verify_trace.py
 python -B tests/pc-menu/test_views.py
+& 'C:/Program Files/LLVM/bin/clang.exe' -std=c17 -fms-extensions tests/pc-menu/touch_hud.c -o "$env:TEMP/codz-hud.exe"
+& "$env:TEMP/codz-hud.exe"
 python -B tests/peer-rtt/test_meter.py
 ~~~
 
 - [Navigation](navigation/README.md) compares recovery logic across platforms and replays compact offline fixtures.
 - [Windows menus](pc-menu/Checks.md) covers keyboard routing and simulated room transitions.
 - [Latency](peer-rtt/Checks.md) covers UDP, TCP, multiple guests, loss, disconnection and display timing. Recorded Oppo results are retained separately from new test runs.
+
+For a Windows playtest, open the tutorial, press **Esc** and change **Options → Controls**. Resume once each with **Dual Stick**, **Tilt** and **Touch Screen**. Repeat with **Tap Aim To Fire** unchecked. The phone illustrations stay in the options screen. During play, check that no touch controls return, including after damage or F8. Keep the tutorial marker, score, round counter, ammunition, crosshair and hit flash visible.
 
 ## Remote co-op movement
 

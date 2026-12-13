@@ -21,7 +21,7 @@ static void end_drag(void){
         if(GetCapture()==wnd)ReleaseCapture();
     }
 }
-static int quit,paused,focused,captured,should_restart,mobile_hud;
+static int quit,paused,focused,captured,should_restart;
 static unsigned frame_id;
 static int dx,dy,scroll,rawOK,live_options;
 static int live_options_message(MSG *msg);
@@ -96,7 +96,6 @@ static LRESULT CALLBACK procedure(HWND win,UINT msg,WPARAM key,LPARAM xy){
         if(!(xy&(1u<<30))){
             if(key==VK_F3){show_fps=!show_fps;if(preview)save_options();return 0;}
             if(key==VK_F4){show_ping=!show_ping;if(preview)save_options();return 0;}
-            if(key==VK_F8){mobile_hud=!mobile_hud;return 0;}
             if(key==VK_F9){cycle_rate();return 0;}
             if(key==VK_F10){quit=1;return 0;}
             if(key==VK_ESCAPE||key=='P'||key==VK_BACK){toggle_pause();reset_controls();return 0;}
