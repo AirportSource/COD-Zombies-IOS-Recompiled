@@ -37,10 +37,10 @@ The optional layout check requires the Python capstone package and your own loca
 
 ## Launcher and update checks
 
-Use the release build account for the Windows test. It signs a receipt for the supplied v0.3.11 installer and simulates GitHub in a temporary directory. The shortcut test uses a temporary directory and leaves the real desktop untouched. The Android test compares v0.3.11 to v0.3.10 in adjacent version directories using the Android SDK build tools and JDK. It tests tampering on disposable copies. Compile tests/updates/sprint.c in C17 mode and run it to check sprint transitions from 30 to 240 FPS.
+Use the release build account for the Windows test. It signs a receipt for the supplied v0.3.13 installer and simulates GitHub in a temporary directory. The shortcut test uses a temporary directory and leaves the real desktop untouched. The Android test compares v0.3.13 to v0.3.11 in separate version directories using the Android SDK build tools and JDK. It tests tampering on disposable copies. Compile tests/updates/sprint.c in C17 mode and run it to check sprint transitions from 30 to 240 FPS.
 
 ~~~powershell
-python -B tests/updates/test_windows.py <path-to-v0.3.11-installer>
+python -B tests/updates/test_windows.py <path-to-v0.3.13-installer>
 python -B tests/updates/test_shortcut.py
 python -B tests/updates/test_android.py <toolchain-directory> <releases-directory>
 ~~~

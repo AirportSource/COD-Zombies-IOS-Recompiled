@@ -2,19 +2,21 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.11/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.11/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.11/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**[v0.3.11](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.11)** simplifies public updates, repairs the Windows desktop shortcut and smooths guest movement on co-op hosts.
+**[v0.3.13](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.13)** adds [One Window](#one-window) for solo and LAN co-op, improves recovery for stuck zombies and keeps mobile controls hidden during Windows gameplay.
 
 If an older Windows launcher reports “Update not verified”, close the game and open the new EXE once. Your verified import is reused. On Android, keep the same ARM variant. Upgrading from v0.3.6 or earlier requires a manual download.
 
-> **Windows** — The v0.3.11 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
+> **Windows** — The v0.3.13 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
 
 ## Community Hub and updates
 
 Open **Community Hub** to browse [codzrecompiled.win](https://codzrecompiled.win) without signing in. To participate, sign in to Online and choose **My account** in the in-game Hub. Windows also offers account setup when the launcher verifies a profile. Each account has its own history and opt-in. Public listing and guest results are optional.
 
-**Achievements in the test build** — On a linked profile, enable **Import and sync achievements from this save** in **My account**. The Hub imports the unlocks already in the local save and tracks new ones. Only opt in if this save belongs to you. Public profiles show the collection to everyone. Turning sharing off and saving removes this installation’s contribution.
+Solo reporting and achievement sync require a compatible Hub deployment. A client update alone does not activate these services.
+
+**Achievements** — On a linked profile, enable **Import and sync achievements from this save** in **My account**. The Hub imports the unlocks already in the local save and tracks new ones. Only opt in if this save belongs to you. Public profiles show the collection to everyone. Turning sharing off and saving removes this installation’s contribution.
 
 **The Hub never asks for your game password.** Use a unique password for the external Online service. The Hub cannot verify ownership of an external username.
 
@@ -24,15 +26,17 @@ The launcher checks for stable GitHub releases at startup and downloads a compat
 
 The [data audit](docs/community-data) describes the original service. Updated clients report the round, score, kills, headshots and available revive counts. Guest results arrive at game over. Private co-op and LAN games stay off the board. Imported save counters stay separate.
 
-**Solo rankings in the test build** — Before playing, open **Community Hub → My account**, enable **Share live solo games and scores with the Hub** on this device and **Show my profile and scores in public leaderboards**, then save. Find completed games under **Leaderboards → Reported → Solo**. The published v0.3.11 clients only report co-op. Solo games played before enabling reporting cannot be added retroactively.
+**Solo rankings** — Before playing, open **Community Hub → My account**, enable **Share live solo games and scores with the Hub** on this device and **Show my profile and scores in public leaderboards**, then save. Find completed games under **Leaderboards → Reported → Solo**. Solo games played before enabling reporting cannot be added retroactively.
 
-## One Window (test builds only)
+## One Window
 
-Open **Custom Maps → One Window** on Windows or Android. Choose **Play Solo** or play with 2–4 people on the same local network. Everyone needs a compatible test build. The v0.3.11 downloads above do not include this map.
+Open **Custom Maps → One Window** on Windows or Android. Choose **Play Solo** or play with 2–4 people on the same local network. Use v0.3.13 on every device. For mixed Windows and Android groups, we recommend hosting on Android.
 
 1. One player selects **Host Co-op**.
 2. Each guest selects **Join Co-op**, picks the room and selects **Ready**.
 3. The host selects **Start Match**.
+
+Discovery selects the first compatible open room. Other players on the same network can join while the room is open. If the PC host cannot be reached, try hosting on Android. Keep the Windows firewall enabled.
 
 The challenge uses your local Der Riese files. It leaves the original map and saves unchanged. Custom matches stay off the Hub leaderboards and the public server browser. See the [playtest instructions](tests#custom-maps-on-windows-and-android).
 

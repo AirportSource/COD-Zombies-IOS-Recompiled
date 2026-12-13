@@ -1,4 +1,12 @@
-# Windows v0.3.11
+# Windows v0.3.13
+
+One Window supports solo and LAN co-op. The renderer hides mobile controls in the tutorial and during gameplay across all three control schemes. F8 no longer shows them. Press Esc to pause.
+
+- Installer SHA-256 — `94ab53e51c4a43db4ea7d30c600d80c0352ce402f10f6aa47731238ec17e2f1b`
+- Player SHA-256 — `bfb35d8ebf6dc96427bc07a0a66a11aa020729495a9a65f8326b6629d64602a8`
+- Microsoft Defender reported no threats in a local scan of the build directory. The update verification test accepted the signed release receipt and rejected a changed file. The EXE has no Authenticode publisher signature.
+
+## Windows v0.3.11 archive
 
 The launcher shows the current version in Updates, offers public downloads without a GitHub login and repairs the desktop shortcut after a verified upgrade. If an older launcher fails at the Windows attachment check, open the new EXE once to upgrade. See [Windows recovery](../UPDATES.md#windows-recovery).
 
