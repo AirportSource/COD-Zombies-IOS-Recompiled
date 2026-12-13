@@ -113,7 +113,7 @@ async function readView(append=false){
    if(id===serial){
      morePending=loading=false;
      render();
-     if(info.open&&info.dataset.match)match(info.dataset.match);
+     if(info.open&&info.dataset.match)refreshMatch(info.dataset.match,id);
    }
  }
 }
@@ -144,6 +144,8 @@ function person(p,i,full=false){
     '<span class="points" title="Best round"><img src="/art/mark.svg" alt="Best round">'+(p.round||'–')+'</span></a>';
 }
 function table(games,finished=false){
+  if(!games.length&&!finished&&filter===-1&&state==='any'&&(page==='overview'||page==='matches'))
+    return '<div class="panel empty">No public matches are live right now.<br>To share a public game, open Community Hub → Device link in the launcher.</div>';
   if(!games.length)return '<div class="panel empty">No matches found for these filters.</div>';
   return '<div class="panel"><div class="row colhead"><span>Map / host</span><span>'+(finished?'Final round':'Status')+'</span><span class="squadcap" aria-label="Squad size">Squad</span><span class="stamp">'+(finished?'Ended':'Time')+'</span><span></span></div>'+
     games.map(m=>'<button data-match="'+m.id+'" class="row"><span class="name">'+art(m.map)+'<span><b>'+db.maps[m.map]+'</b><small>'+esc(m.host||'Anonymous')+'</small></span></span>'+status(m)+'<span class="players">'+icon('users')+m.players+'/'+m.capacity+'</span><span class="stamp" '+(finished?'':'data-start="'+m.started+'"')+'>'+(finished?minutes((now()-Date.parse(m.ended))/1000):time(now()-Date.parse(m.started)))+'</span>'+icon('next','arrow')+'</button>').join('')+'</div>';
@@ -230,21 +232,41 @@ async function lookup(term){
    put(resultList(data.items,true));
  }catch{put('<div class="empty">Search unavailable</div>')}
 }
-function match(id){
- const m=games.concat(detail?.live||[],db.matches).find(g=>g.id===id);
+function findMatch(id){
+ return games.concat(detail?.live||[],db.matches).find(g=>g.id===id);
+}
+async function refreshMatch(id,view){
+ // Follow the same match across the live → history handoff, including
+ // guest submissions which may arrive shortly after the host finishes.
+ if(findMatch(id))return match(id);
+ try{
+   const data=await request('history');
+   if(view===serial&&info.open&&info.dataset.match===id)match(id,data.matches.find(g=>g.id===id));
+ }catch{ $('#notice').textContent='Could not refresh match details.' }
+}
+function match(id,m=findMatch(id)){
  if(!m)return modal(info,'Session unavailable','<p>This session is no longer listed.</p>');
- const line=a=>[['kills','kills'],['revives','revives'],['headshots','headshots'],['score','points']]
-   .filter(([k])=>a[k]!=null).map(([k,label])=>value(a[k])+' '+label).join(' · ')||'Result pending';
- const people=m.members.map(a=>'<a class="person" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+(m.state==='waiting'?'':'<span class="scoreline">'+line(a)+'</span>')+icon('next')+'</a>').join('');
+ const fields=[['score','Score'],['kills','Kills'],['headshots','Headshots'],['revives','Revives']];
+ function line(a){
+   if(m.state==='waiting')return '';
+   if(fields.every(([k])=>a[k]==null)){
+     const pending=m.ended?(now()-Date.parse(m.ended)<300000?'Awaiting result':'No result shared'):
+       a.name===m.host?'Awaiting stats':'Results at game over';
+     return '<span class="scorepending">'+pending+'</span>';
+   }
+   return '<span class="scoreline">'+fields.map(([k,label])=>'<span><small>'+label+'</small><strong>'+value(a[k])+'</strong></span>').join('')+'</span>';
+ }
+ const people=m.members.map(a=>'<a class="person squadmember" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+icon('next')+line(a)+'</a>').join('');
  const anon=m.players-m.members.length;
  const note=m.state==='waiting'?(db.demo?'This is a demo lobby. It cannot be joined.':'Open the in-game server browser to check availability before joining.'):m.ended?'Finished · '+new Date(m.ended).toLocaleString():'In progress · Joining is closed';
  modal(info,db.maps[m.map],art(m.map)+'<div class="line">'+status(m)+'<span>'+m.players+'/'+m.capacity+' players · <span '+(m.ended?'':'data-start="'+m.started+'"')+'>'+time((m.ended?Date.parse(m.ended):now())-Date.parse(m.started))+'</span></span></div>'+
-  '<p>'+note+'</p>'+people+(anon>0?'<p>'+anon+' unlisted player(s)</p>':'')+'<p class="subcap">'+({demo:'Demo data',reported:'Client reported',confirmed:'Confirmed result'}[m.source])+'</p>');
+  '<p>'+note+'</p>'+people+(anon>0?'<p>'+anon+' '+(anon===1?'player':'players')+' without a public profile in this match</p>':'')+'<p class="subcap">'+({demo:'Demo data',reported:'Client reported',confirmed:'Confirmed result'}[m.source])+'</p>');
 }
 function about(){
  if(!db)return;
  modal(info,'About the data',(db.demo?'<p><strong>Local demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
   '<p>Only public sessions and opted-in player names appear here. A waiting lobby has open slots. An active match has already started.</p>'+
+  '<p>Link your device in the launcher before hosting. To join a host’s history, enable guest sharing on your own device. The host shares live stats. Each guest submits their own result when the game ends.</p>'+
   '<p>Sessions expire after 45 seconds without an update. A missing session does not count as a finished game.</p>'+
   '<p>Save progress uses an optional snapshot from a linked device. It is separate from results and never affects rankings.</p><p>Reported totals come from participants. Confirmed records require independent validation. A dash means no value was supplied. Player counts include unlisted squad members.</p>');
 }

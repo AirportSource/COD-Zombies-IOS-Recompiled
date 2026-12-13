@@ -4,14 +4,15 @@
  * collision, movement packets or local camera. */
 #pragma once
 #include "motion.h"
+#include "../coop/interpolation.h"
 #include <string.h>
 
 typedef struct {
     u32 entity, player, peer, stamp, heard, start;
-    int air,low,blend,sprint,lean,stamped,present,seeded;
-    u32 last,lastStride,anim,carry;
+    int air,low,blend,sprint,lean,stamped,present;
+    u32 lastStride,anim,carry;
     int striding;
-    float x,z,vx,vz;
+    CoopTrack track;
     int offsetX,offsetZ;
 } RemotePose;
 static struct {
@@ -40,9 +41,11 @@ static int pose_remote_player(u32 entity){
     u32 p=rd(entity+0x98);
     return rd(p)==0x2acae8&&rd(p+0x118)==entity&&rd(rd(entity+0x20))==0x2adf14;
 }
+static int hub_peer_mark(u32 peer,unsigned code);
 int codz_pose_receive(u32 cmd){
     u32 code=word(cmd+16)&65535;
     u32 peer=word(cmd+12);
+    if(hub_peer_mark(peer,code))return 1;
     if((code&~15u)!=0xd0&&code!=0xe1){
         if(!code)for(int i=0;i<3;i++)if(remote.slot[i].peer==peer)remote.slot[i]=(RemotePose){0};
         return 0;
@@ -68,15 +71,17 @@ int codz_pose_receive(u32 cmd){
     return 1;
 }
 
-/* Each player has its own presentation filter. The original controller
- * halves the remaining distance every frame, giving alternating long/short
- * strides when updates arrive less often than the display refresh. Filter
- * the rendered root in milliseconds, never the positions used by gameplay. */
+/* Peer identity includes the controller and entity. Never reuse a previous
+ * player's presentation history when a roster slot changes hands. */
 static void pose_track(unsigned dt){
     u32 net=rd(0xa1513c),n=rd(net+0x108),list=rd(net+0x104);
     remote.visible=0;
     for(int i=0;i<3;i++)remote.slot[i].present=0;
-    if(!net||n<2||n>4||!layout_ptr(list,4*n))return;
+    if(!net||n<2||n>4||!layout_ptr(list,4*n)){
+        if(remote.slot[0].peer||remote.slot[1].peer||remote.slot[2].peer)
+            memset(remote.slot,0,sizeof remote.slot);
+        return;
+    }
     for(u32 j=0;j<n;j++){
         u32 peer=rd(list+4*j),e=rd(peer+0xe4);
         if(!pose_remote_player(e))continue;
@@ -110,7 +115,9 @@ int codz_pose_at_rest(u32 player,int idle){
         if(!r->present||r->player!=player)continue;
         if(!idle){r->lastStride=remote.now;r->striding=1;}
         else if(r->striding){
-            if(remote.now-r->lastStride<105)return 0;
+            u32 hold=105;
+            if(r->track.count)hold+=(u32)r->track.delay-COOP_MIN_DELAY;
+            if(remote.now-r->lastStride<hold)return 0;
             r->striding=0;
         }
         break;
@@ -140,27 +147,11 @@ u32 codz_pose_time(u32 animator,u32 tick){
     return tick;
 }
 static void pose_smooth(RemotePose *r,u32 root){
-    u32 dt=remote.now-r->last;
-    if(!dt&&r->seeded)return;
-    r->last=remote.now;
+    /* CPlayerMultiplayer's received X/Z precede its frame-dependent
+     * reconciliation. Sample those targets, offset only the draw matrix. */
     float x=(int32_t)rd(root+0x38),z=(int32_t)rd(root+0x40);
-    float dx=x-r->x,dz=z-r->z;
-    if(!r->seeded||dt>140||dx*dx+dz*dz>640*640){
-        r->seeded=1;
-        r->vx=r->vz=0;
-        r->x=x;r->z=z;
-    }else{
-        /* Exact critically damped step. Speed up on fast runs, and snap
-         * across teleports so the previous room never trails into a spawn. */
-        float k=1.f/(29.f-r->lean*(10.f/POSE_LEAN));
-        float a=expf(-k*dt);
-        float ux=r->vx-k*dx,uz=r->vz-k*dz;
-        r->x=x+(ux*dt-dx)*a;r->z=z+(uz*dt-dz)*a;
-        r->vx=(r->vx-k*dt*ux)*a;r->vz=(r->vz-k*dt*uz)*a;
-        float err=hypotf(r->x-x,r->z-z);
-        if(err>180){r->x=x+180*(r->x-x)/err;r->z=z+180*(r->z-z)/err;}
-    }
-    r->offsetX=lroundf(r->x-x);r->offsetZ=lroundf(r->z-z);
+    float tx=(int32_t)rd(r->player+0x180),tz=(int32_t)rd(r->player+0x188);
+    coop_render(&r->track,remote.now,x,z,tx,tz,&r->offsetX,&r->offsetZ);
 }
 static void pose_publish(u32 code){
 #ifdef __ANDROID__
@@ -307,6 +298,7 @@ int codz_pose_begin(u32 entity){
     }
     if(!r)return 0;
     u32 root=rd(r->entity+0x1c);
+    if(!layout_ptr(root,0x6c)||!layout_ptr(r->player,0x18c))return 0;
     pose_smooth(r,root);
     if(!r->offsetX&&!r->offsetZ&&!r->air&&!r->lean&&!r->blend)return 0;
     u32 matrix=rd(0xa17c8c)+16;

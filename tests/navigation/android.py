@@ -1,4 +1,4 @@
-"""Run the v0.3.6 steering fixture against both packaged source blocks."""
+"""Run the steering fixture against both packaged source blocks."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -26,7 +26,10 @@ def main():
         for bits, target in [(32, "armv7a-linux-androideabi26"), (64, "aarch64-linux-android26")]:
             apk = args.apks / f"COD-Zombies-Recompiled-Android-ARM{bits}.apk"
             with zipfile.ZipFile(apk) as arc:
-                data = arc.read("assets/notices/source/gameplay.h").decode().replace("\r\n", "\n")
+                path = "assets/notices/source/gameplay.h"
+                if bits == 32 and "assets/notices/source/native/gameplay.h" in arc.namelist():
+                    path = "assets/notices/source/native/gameplay.h"
+                data = arc.read(path).decode().replace("\r\n", "\n")
             block = data[data.index("/* iOS 1.5.0. At small"):data.index("/* Only the solo game thread")]
             if hashlib.sha256(block.encode()).hexdigest() != PIN:
                 raise ValueError(f"Unrecognized navigation source for ARM{bits}")

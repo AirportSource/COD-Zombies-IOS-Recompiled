@@ -1,20 +1,35 @@
-/* Single game-thread producer. The worker sees only public room facts,
- * never game pointers, profile strings, peer endpoints or login data. */
+/* One game-thread producer, one HTTPS worker. Only public, opted-in games.
+ * No account passwords, peer addresses, game session keys or save data. */
 #pragma once
 #include <stdatomic.h>
 #include <stdint.h>
-enum { HUB_WAITING=1,HUB_PLAYING,HUB_FINISHED,HUB_ABANDONED };
+#include <string.h>
+enum { HUB_WAITING=1,HUB_PLAYING,HUB_FINISHED,HUB_ABANDONED,HUB_SEAT,HUB_CLAIM,HUB_RESULT };
+typedef struct {
+    unsigned round,score,kills,headshots,revives;
+    int valid,has_revives;
+} HubStats;
 typedef struct {
     unsigned generation,map,state,players;
     uint64_t created;
+    HubStats stats;
+    char seat[44];
 } HubUpdate;
 static struct {
-    atomic_uint enabled,write,read;
+    atomic_uint enabled,guest_opt,write,read;
     HubUpdate queue[32],current;
-    uint64_t seen,lobby;
-    unsigned serial,guests;
+    uint64_t seen,lobby,public_until,now,offer,next_request,send_at,rx_until;
+    HubStats published;
+    uint64_t sample_at;
+    unsigned serial,guests,guest,baseline,have_base;
+    unsigned attempts,sending,receiving,asked,owner,self;
+    char outbound[44],inbound[44];
+    /* Reverse direction. The worker publishes a temporary single-use seat.
+     * A generation mismatch invalidates it on any game change. */
+    atomic_uint available,joined,announced;
+    char invite[44];
 } hub_feed;
-
+static const char hub_alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 static int hub_take(HubUpdate *out,uint64_t now){
     unsigned i=atomic_load(&hub_feed.read);
     while(i!=atomic_load(&hub_feed.write)){
@@ -25,20 +40,39 @@ static int hub_take(HubUpdate *out,uint64_t now){
     }
     return 0;
 }
+static int hub_queue(HubUpdate u){
+    unsigned w=atomic_load(&hub_feed.write),next=(w+1)%32;
+    if(next==atomic_load(&hub_feed.read))return 0;
+    hub_feed.queue[w]=u;
+    atomic_store(&hub_feed.write,next);
+    return 1;
+}
+static void hub_feed_reset(void){
+    hub_feed.current=(HubUpdate){0};
+    hub_feed.guest=hub_feed.have_base=0;
+    hub_feed.sample_at=0;
+    hub_feed.published=(HubStats){0};
+    hub_feed.owner=hub_feed.self=hub_feed.sending=hub_feed.receiving=0;
+    hub_feed.attempts=hub_feed.asked=0;
+    hub_feed.next_request=hub_feed.offer=hub_feed.public_until=0;
+    memset(hub_feed.inbound,0,sizeof hub_feed.inbound);
+    memset(hub_feed.outbound,0,sizeof hub_feed.outbound);
+    atomic_store(&hub_feed.available,0);
+}
 static void hub_emit(unsigned state,unsigned players,uint64_t now){
     HubUpdate *u=&hub_feed.current;
-    if(state==u->state&&players==u->players&&now-u->created<15000)return;
-    unsigned write=atomic_load(&hub_feed.write),next=(write+1)%32;
-    if(next==atomic_load(&hub_feed.read))return;
-    u->state=state;u->players=players;u->created=now;
-    hub_feed.queue[write]=*u;
-    atomic_store(&hub_feed.write,next);
-    if(state>=HUB_FINISHED)u->state=0;
+    if(state==u->state&&players==u->players&&now-u->created<15000){
+        if(now-u->created<4000||!memcmp(&hub_feed.published,&u->stats,sizeof u->stats))return;
+    }
+    HubUpdate next=*u;
+    next.state=state;next.players=players;next.created=now;
+    if(hub_queue(next)){*u=next;hub_feed.published=next.stats;}
+    if(state>=HUB_FINISHED)hub_feed_reset();
 }
 static void hub_depart(uint64_t now){
     HubUpdate *u=&hub_feed.current;
-    if(u->state)hub_emit(HUB_ABANDONED,u->players,now);
-    u->state=0;
+    if(u->state&&!hub_feed.guest)hub_emit(HUB_ABANDONED,u->players,now);
+    else hub_feed_reset();
 }
 static void hub_registered(unsigned map,uint64_t now){
     if(!atomic_load(&hub_feed.enabled)||map>3)return;
@@ -61,39 +95,200 @@ static unsigned hub_phase(void){
 static unsigned hub_roster(void){
     u32 net=rd(0xa1513c),n=rd(net+0x108),list=rd(net+0x104);
     if(rd(net)!=0x2b27e0||n<2||n>4||!layout_ptr(list,4*n))return 0;
-    unsigned owners=0;
+    unsigned host=0,self=0;
     for(u32 j=0;j<n;j++){
         u32 p=rd(list+4*j);
         if(rd(p)!=0x2aca90)return 0;
         unsigned flags=rd(p+0xe0)&0x300u;
-        if(flags==0x300)owners++;
-        else if(flags)return 0;
+        if(flags&0x100){if(host)return 0;host=p;}
+        if(flags&0x200){if(self)return 0;self=p;}
     }
-    return owners==1?n:0;
+    if(!host||!self)return 0;
+    hub_feed.owner=host;hub_feed.self=self;
+    return n;
+}
+/* Read only the local global/totalplayerrevived counter. The save manager
+ * uses arrays of 52-byte groups containing 40-byte keyed integers. */
+static int hub_revives(unsigned *value){
+    u32 profile=rd(0xa1a558);
+    if(rd(profile)!=0x2a4e1c)return 0;
+    u32 a=rd(profile+0x400),n=rd(profile+0x404);
+    if(!n||n>256||!layout_ptr(a,n*52))return 0;
+    for(u32 j=0;j<n;j++,a+=52)if(rd(a)==0x33fd6){
+        u32 b=rd(a+36),m=rd(a+40);
+        if(!m||m>512||!layout_ptr(b,m*40))return 0;
+        for(u32 k=0;k<m;k++,b+=40)if(rd(b)==0x89c906eb){
+            *value=rd(b+36);return *value<=0x7fffffffu;
+        }
+        break;
+    }
+    return 0;
+}
+static void hub_baseline(void){
+    if(!hub_feed.have_base&&hub_revives(&hub_feed.baseline))hub_feed.have_base=1;
+}
+static void hub_sample(void){
+    HubStats *s=&hub_feed.current.stats;
+    u32 wave=rd(0xa1a58c),level=rd(0xa1a54c);
+    if(rd(wave)==0x2ac9f4){
+        u32 number=rd(wave+0x44);
+        if(number>=s->round&&number<=10000)s->round=number;
+    }
+    if(rd(level)!=0x2a6a68)return;
+    u32 e=rd(level+8);
+    if(rd(e)!=0x2b46dc||!hub_feed.self||rd(hub_feed.self+0xe4)!=e)return;
+    u32 bank=rd(e+0x9c);
+    if(rd(bank)!=0x2a4da0||rd(bank+24)!=e)return;
+    /* Same fields as the 1.5.0 end screen. +28 is spendable cash. */
+    u32 score=rd(bank+32),heads=rd(bank+36),kills=rd(bank+40);
+    if(score>1000000000||kills>1000000||heads>kills)return;
+    if(score>=s->score&&kills>=s->kills&&heads>=s->headshots){
+        s->score=score;s->kills=kills;s->headshots=heads;s->valid=1;
+    }
+    unsigned total;
+    if(hub_feed.have_base&&hub_revives(&total)&&total>=hub_feed.baseline){
+        unsigned diff=total-hub_feed.baseline;
+        if(diff<=100000&&diff>=s->revives){s->revives=diff;s->has_revives=1;}
+    }
+}
+static void hub_public_window(uint64_t now){
+    if(atomic_load(&hub_feed.enabled))
+        hub_feed.public_until=now+120000;
+}
+/* The running level carries the same hash as the public room listing.
+ * A Quick Game may elect this client as host without launcher registration. */
+static unsigned hub_level(void){
+    static const u32 hashes[]={268200787u,3540139707u,3692239767u,911915992u};
+    u32 level=rd(0xa1a54c);
+    if(rd(level)==0x2a6a68){
+        u32 hash=rd(level+0x48);
+        for(unsigned i=0;i<4;i++)if(hash==hashes[i])return i;
+    }
+    return UINT32_MAX;
+}
+/* Use the existing nonzero render-flag extension. An offer is just one byte.
+ * Only a linked, consenting participant can request an invite. No link code
+ * or device token is ever put on the peer channel. */
+static int hub_peer_mark(u32 peer,unsigned code){
+    if(!((code>=0x40&&code<0xc0)||(code>=0xf0&&code<=0xf5)))return 0;
+    if(!atomic_load(&hub_feed.enabled)||!peer||peer==hub_feed.self)return 1;
+    uint64_t now=hub_feed.now;
+    HubUpdate *u=&hub_feed.current;
+    if(!hub_feed.guest&&u->state==HUB_PLAYING&&hub_feed.owner==hub_feed.self){
+        if(code==0xf4&&rd(peer)==0x2aca90&&!(rd(peer+0xe0)&0x300))
+            hub_feed.asked=1;
+        return 1;
+    }
+    if(!atomic_load(&hub_feed.guest_opt)||peer!=hub_feed.owner||
+       !hub_feed.self||hub_feed.self==peer||!hub_feed.public_until||
+       (!hub_feed.guest&&now>hub_feed.public_until))return 1;
+    if(code>=0xf0&&code<=0xf3&&code-0xf0!=hub_level())return 1;
+    if(code>=0xf0&&code<=0xf3&&!u->state){
+        *u=(HubUpdate){.generation=++hub_feed.serial,.map=code-0xf0,.state=HUB_PLAYING};
+        hub_feed.guest=1;hub_feed.seen=now;
+    }
+    if(!hub_feed.guest||atomic_load(&hub_feed.joined)==u->generation)return 1;
+    if(code>=0xf0&&code<=0xf3){hub_feed.asked=1;return 1;}
+    if(code==0xf5){hub_feed.receiving=1;hub_feed.rx_until=now+6000;return 1;}
+    unsigned pos=hub_feed.receiving;
+    if(!pos||now>hub_feed.rx_until||code/64!=1+((pos-1)&1)){
+        hub_feed.receiving=0;return 1;
+    }
+    hub_feed.inbound[pos-1]=hub_alphabet[code&63];
+    if(pos<43){++hub_feed.receiving;return 1;}
+    hub_feed.receiving=0;
+    HubUpdate claim={.state=HUB_CLAIM,.generation=u->generation,.created=now};
+    memcpy(claim.seat,hub_feed.inbound,44);
+    hub_queue(claim);
+    return 1;
+}
+static void hub_wire(uint64_t now){
+    HubUpdate *u=&hub_feed.current;
+    if(hub_feed.guest){
+        if(hub_feed.asked&&now>=hub_feed.next_request&&atomic_load(&hub_feed.joined)!=u->generation){
+            hub_feed.asked=0;hub_feed.next_request=now+3500;pose_publish(0xf4);
+        }
+        return;
+    }
+    if(atomic_load(&hub_feed.announced)!=u->generation)return;
+    unsigned ready=atomic_load(&hub_feed.available);
+    if(ready){
+        if(ready==u->generation){
+            memcpy(hub_feed.outbound,hub_feed.invite,44);
+            hub_feed.sending=1;hub_feed.send_at=now;
+        }
+        atomic_store(&hub_feed.available,0);
+    }
+    if(hub_feed.sending){
+        if(now<hub_feed.send_at)return;
+        unsigned index=hub_feed.sending-1;
+        if(!index)pose_publish(0xf5);
+        else {
+            const char *p=strchr(hub_alphabet,hub_feed.outbound[index-1]);
+            if(!p||!*p){hub_feed.sending=0;return;}
+            pose_publish(0x40+((index-1)&1)*64+(unsigned)(p-hub_alphabet));
+        }
+        hub_feed.send_at=now+32;
+        hub_feed.sending=index==43?0:hub_feed.sending+1;
+    }else if(hub_feed.asked&&now>=hub_feed.next_request&&hub_feed.attempts<16){
+        hub_feed.asked=0;hub_feed.next_request=now+6000;++hub_feed.attempts;
+        hub_queue((HubUpdate){.generation=u->generation,.state=HUB_SEAT,.created=now});
+    }else if(now>=hub_feed.offer&&hub_feed.attempts<16){
+        pose_publish(0xf0+u->map);hub_feed.offer=now+7500;
+    }
 }
 static void hub_game_frame(int active,uint64_t now){
     HubUpdate *u=&hub_feed.current;
-    if(!u->state)return;
-    if(!atomic_load(&hub_feed.enabled)){u->state=0;return;}
-    /* Discard an expired registration before inspecting a later match. */
+    hub_feed.now=now;
+    if(!atomic_load(&hub_feed.enabled)||(hub_feed.guest&&!atomic_load(&hub_feed.guest_opt))){
+        if(u->state)hub_feed_reset();
+        return;
+    }
+    if(!u->state){
+        if(!hub_feed.public_until)return;
+        if(now>hub_feed.public_until){hub_feed_reset();return;}
+        if(!active||now<hub_feed.sample_at||hub_phase()!=0||!hub_roster())return;
+        hub_feed.sample_at=now+250;
+        if(hub_feed.self!=hub_feed.owner){
+            if(atomic_load(&hub_feed.guest_opt))hub_baseline();
+            return;
+        }
+        unsigned map=hub_level();
+        if(map>3)return;
+        *u=(HubUpdate){.generation=++hub_feed.serial,.map=map};
+        hub_feed.seen=now;hub_feed.sample_at=0;
+    }
     if(now-hub_feed.seen>(u->state==HUB_WAITING?12000u:5000u)){
         hub_depart(now);return;
     }
     unsigned phase=hub_phase();
     if(u->state==HUB_PLAYING&&phase==2){
-        hub_emit(HUB_FINISHED,u->players,now);return;
+        hub_sample();
+        if(hub_feed.guest){
+            if(u->stats.valid){
+                HubUpdate end=*u;end.state=HUB_RESULT;end.created=now;hub_queue(end);
+            }
+            hub_feed_reset();
+        }else hub_emit(HUB_FINISHED,u->players,now);
+        return;
     }
     if(active&&phase==0){
         unsigned n=hub_roster();
-        if(n){
+        if(n&&((hub_feed.owner!=hub_feed.self)==hub_feed.guest)){
             hub_feed.seen=now;
-            hub_emit(HUB_PLAYING,n,now);
+            if(now>=hub_feed.sample_at){
+                hub_baseline();hub_sample();
+                hub_feed.sample_at=now+250;
+            }
+            /* A claimed seat stays in the match history even if its owner
+             * disconnects. Occupancy cannot drop below those participants. */
+            if(!hub_feed.guest)hub_emit(HUB_PLAYING,u->state==HUB_PLAYING&&n<u->players?u->players:n,now);
+            hub_wire(now);
             return;
         }
     }
     if(u->state==HUB_WAITING&&now-hub_feed.lobby<1500){
         hub_feed.seen=now;
         if(hub_feed.guests<4)hub_emit(HUB_WAITING,1+hub_feed.guests,now);
-        return;
     }
 }

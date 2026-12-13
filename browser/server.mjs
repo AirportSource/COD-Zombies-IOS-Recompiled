@@ -5,7 +5,9 @@ import {connect,publicData,history,overview} from './data.mjs';
 import {parseFilters,endpoints,directoryPage,livePage} from './directory.mjs';
 import {paths,RequestError,submit,sweep,issue} from './reports.mjs';
 
-const mode=process.env.HUB_MODE||'demo';
+const mode=process.env.HUB_MODE||'local';
+if(!process.env.HUB_MODE&&(process.env.HUB_READ_URL||process.env.HUB_WRITE_URL||process.env.HUB_ORIGIN))
+  throw Error('Set HUB_MODE explicitly for a configured server');
 const port=Number(process.env.PORT||(mode==='demo'?4388:4387));
 if(process.env.HUB_ADMIN_URL||process.env.HUB_TEST_URL)throw Error('Remove operator credentials from the server environment');
 if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');

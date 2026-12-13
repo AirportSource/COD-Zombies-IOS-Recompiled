@@ -12,17 +12,23 @@ python -B tests/peer-rtt/test_meter.py
 - [Windows menus](pc-menu/Checks.md) covers keyboard routing and simulated room transitions.
 - [Latency](peer-rtt/Checks.md) covers UDP, TCP, multiple guests, loss, disconnection and display timing. Recorded Oppo results are retained separately from new test runs.
 
+## Remote co-op movement
+
+Compile [the interpolation replay](coop/interpolation.c) as C17 and run it without game files. On Unix link with `-lm`. The test uses three independent tracks and simulates 300 ms RTT at 30, 60, 90, 120, 144 and 240 FPS. It exercises uneven delivery, missing updates, a sustained loss burst, reversals, idle periods, timestamp wrap, repeated draws, re-entry and warps. The same presentation code is built into Windows and both Android ABIs.
+
+For in-game comparisons use the Windows two-player Nacht gait trial. In the observer log, `SMOOTH` and `GAIT` describe the draw **before** the current input step, whose time has already been added to the trial clock. Pair them with the preceding timestamp. Compare consecutive visible draws, exclude re-entry after culling and divide displacement by elapsed game time when comparing frame rates. Run jump and crouch trials separately. The actual peer RTT and game collision positions should be unaffected.
+
 The optional layout check requires the Python capstone package and your own local decoded 1.5.0 image. The optional Oppo test uses an authorized CPH2145 on the same private subnet. Set ANDROID_NDK_HOME to the Android NDK directory and supply adb on PATH or in ADB. This test transfers a temporary reply helper and removes it when finished. Do not commit any private images or captures.
 
 ## Launcher and update checks
 
-Use the release build account for the Windows test. It signs a receipt for the supplied v0.3.7 installer and simulates GitHub in a temporary directory. The Android test compares v0.3.7 to v0.3.6 in adjacent version directories using the Android SDK build tools and JDK. It tests tampering on disposable copies. Compile tests/updates/sprint.c in C17 mode and run it to check sprint transitions from 30 to 240 FPS.
+Use the release build account for the Windows test. It signs a receipt for the supplied v0.3.8 installer and simulates GitHub in a temporary directory. The Android test compares v0.3.8 to v0.3.7 in adjacent version directories using the Android SDK build tools and JDK. It tests tampering on disposable copies. Compile tests/updates/sprint.c in C17 mode and run it to check sprint transitions from 30 to 240 FPS.
 
 ~~~powershell
-python -B tests/updates/test_windows.py <path-to-v0.3.7-installer>
+python -B tests/updates/test_windows.py <path-to-v0.3.8-installer>
 python -B tests/updates/test_android.py <toolchain-directory> <releases-directory>
 ~~~
 
 ## Community Hub
 
-From the repository root, run `tests/hub/Progress.Tests.ps1` in PowerShell to check the local save reader against in-memory fixtures. Build `tests/hub/events.c` with Clang in C17 mode and run it to check host-only public events. See [the backend rehearsal](../browser/README.md#local-deployment-rehearsal) for database, privacy, local HTTPS and recovery checks. None of these tests needs game files, an online account or a public server.
+From the repository root, run `tests/hub/Progress.Tests.ps1` in PowerShell to check the local save reader against in-memory fixtures. Build `tests/hub/events.c` with Clang in C17 mode and run it to check lobby registration, Quick Game host detection, personal stats, privacy, dropped messages, invitation handling and guest results. See [the backend rehearsal](../browser/README.md#local-deployment-rehearsal) for database, privacy, local HTTPS and recovery checks. None of these tests needs game files, an online account or a public server.

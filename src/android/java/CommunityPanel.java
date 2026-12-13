@@ -34,17 +34,24 @@ final class CommunityPanel {
         LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll=new ScrollView(a);scroll.addView(form);
         label(a,form,reporter.label());
+        CheckBox guests=new CheckBox(a);
+        guests.setTextColor(Color.WHITE);
+        guests.setText("Share my results when I join a public co-op game");
+        guests.setChecked(reporter.guestSharing());
+        label(a,form,"Public hosts share the map, round and their own match stats. Guests can join the same history automatically. Private and solo games stay off the Hub.");
         if(reporter.paired()){
-            label(a,form,"Only public games you host are reported. Unlink to stop sharing.");
+            form.addView(guests);
+            guests.setOnCheckedChangeListener((button,checked)->reporter.setGuestSharing(checked));
             show(NightTheme.dialog(a,"Device link",scroll,"Back","Unlink",reporter::unlink));return;
         }
         label(a,form,"Optional. A one-time code from the Hub operator enables public lobby and match reporting. Never enter your game password.");
         EditText code=secret(a,form,"One-time Hub code");
         CheckBox listed=new CheckBox(a);listed.setTextColor(Color.WHITE);
         listed.setText("Make my Hub name and history public");form.addView(listed);
+        form.addView(guests);
         show(NightTheme.dialog(a,"Link device",scroll,"Back","Link",()->{
             String value=code.getText().toString().trim();code.setText("");
-            if(value.matches("[A-Za-z0-9_-]{43}"))reporter.pair(SITE,value,listed.isChecked());
+            if(value.matches("[A-Za-z0-9_-]{43}"))reporter.pair(SITE,value,listed.isChecked(),guests.isChecked());
             else Toast.makeText(a,"Invalid Hub code",Toast.LENGTH_SHORT).show();
         }));
     }

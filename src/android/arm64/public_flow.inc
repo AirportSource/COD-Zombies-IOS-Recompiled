@@ -7,7 +7,11 @@ u32 codz_lobby_begin(u32 front){
     u32 stage=rd(front+8),manager=rd(0xa1a584);
     if((manual_lobby&&front!=manual_lobby)||stage<7)hub_depart(room_time());
     if(stage!=10)manual_lobby=0;
-    if(!layout_ptr(manager,16)||rd(manager+12)!=2||ACCESS(uint8_t,manager+8)!=1)return 0;
+    if(!layout_ptr(manager,16)||rd(manager+12)!=2||ACCESS(uint8_t,manager+8)!=1){
+        if(hub_feed.public_until)hub_depart(room_time());
+        return 0;
+    }
+    hub_public_window(room_time());
     if(online_run.action==ON_PUBLIC&&online_run.stage==ON_WAIT){
         /* An explicit host need not retry the find-or-join loop. Only shorten
          * the search after the listing callback has completed successfully. */
@@ -136,6 +140,8 @@ void codz_public_result(uint32_t command){
         pub.n=0;public_retreat(3);return;
     }
     word(task+0x24)=public_collect(n?span(buf,n*MATCH_SIZE):NULL,n);
+    if(pub.phase==PUB_HANDOFF&&pub.joining&&word(task+0x24)==1)
+        hub_public_window(room_time());
 }
 int codz_public_stop_host(uint32_t command){
     if(!pub.joining&&pub.phase!=PUB_BACK)return 0;

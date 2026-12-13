@@ -6,8 +6,8 @@ repo=Path(__file__).resolve().parents[2]
 root=Path(sys.argv[1]).resolve()
 build=Path(sys.argv[2]).resolve()
 out=Path(sys.argv[3]).resolve()
-version='0.3.7'
-code=6
+version='0.3.8'
+code=7
 if build.exists() and any(build.iterdir()):raise RuntimeError('Use an empty build folder')
 if not os.environ.get('ZED_LOCAL_PASS'):raise RuntimeError('Existing signing key required')
 key=Path.home()/'.android/codzrecompiled/codzrecompiled.p12'
@@ -33,7 +33,7 @@ for f in origin.iterdir():
     if f.suffix in ('.h','.inc','.c','.cpp'):copy(f,arm/f.name)
 for sub in ['third_party','import64']:
     shutil.copytree(origin/sub,arm/sub,ignore=shutil.ignore_patterns('__pycache__','*.apk','*.zip'))
-for sub in ['hub','android']:
+for sub in ['hub','coop','android']:
     shutil.copytree(repo/'src'/sub,build/'src'/sub,dirs_exist_ok=True)
 sys.path.insert(0,str(a/'tools'))
 import build as arm32
@@ -105,6 +105,8 @@ def package(bits):
         files=[*arm.glob('*.inc'),*arm.glob('*.h'),arm/'host64.c',arm/'coop64.c',arm/'jni64.c',arm/'pvrtc.cpp',arm/'import64/entry.c',arm/'import64/enter.S',arm/'import64/translate.inc'] if is64 else [a/'native'/n for n in ('camera.c','widescreen.c','gamepad.c','sprint.c','sprint.h','motion.h','gameplay.h','remote_pose.h','bridge.S','community.h','public_flow.inc','coop.c','online_play.inc')]
         for f in files:dest.write(f,'assets/notices/source/'+f.relative_to(base).as_posix())
         for f in [src/'hub_jni.h',src/'sprint_release.h',src.parent/'hub/events.h']:dest.write(f,'assets/notices/source/'+f.name)
+        dest.write(src.parent/'coop/interpolation.h','assets/notices/source/coop/interpolation.h')
+        dest.write(src.parent/'hub/reporter.h','assets/notices/source/hub/reporter.h')
         for name in ('NOTICE','NOTICE.toolchain'):dest.write(ndk/name,'assets/notices/android-ndk/'+name)
         dest.writestr('assets/notices/Recompiled.txt','Independent compatibility software. Use your own lawful copy. MPL 2.0 files with local changes are provided in assets/notices/source/.')
     run(bt/'zipalign.exe','-f','4','unsigned.apk','aligned.apk')

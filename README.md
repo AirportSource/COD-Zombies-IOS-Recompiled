@@ -2,27 +2,27 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.7/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.7/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.7/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.8/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.8/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.8/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**[v0.3.7](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.7)** adds the Community Hub, verified update downloads and the same moonlit airfield background on all three launchers. Android now keeps movement responsive when releasing sprint on a controller.
+**[v0.3.8](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.8)** smooths remote movement under uneven latency and adds opt-in guest results and individual match statistics to the Community Hub on all three platforms.
 
 Upgrading from v0.3.6 or earlier requires one manual download. Keep your existing Android variant or open the new Windows EXE to reuse your verified import.
 
-> **Windows** — The v0.3.7 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
+> **Windows** — The v0.3.8 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
 
 ## Community Hub and updates
 
-Open **Community Hub** from the launcher or in-game settings on Windows and Android to browse [codzrecompiled.win](https://codzrecompiled.win). Browsing requires no game login. To share the public rooms you host, choose **Device link** and enter a one-time code from the Hub operator. The [local demo](browser) uses fictional data.
+Open **Community Hub** from the launcher or in-game settings on Windows and Android to browse [codzrecompiled.win](https://codzrecompiled.win). Browsing requires no login. Choose **Device link** and enter a one-time Hub code to share public games you host. Enable **Share my results when I join a public co-op game** to join a linked host's match history automatically. Restart the game after linking on Windows. [Hub setup](browser)
 
 The launcher checks for stable GitHub releases at startup and downloads a compatible update in the background. After a successful check it waits six hours before checking again. Open **Updates** to check manually or confirm installation. Private testing requires individual repository read access. See the [update guide](packaging/UPDATES.md).
 
-The [data audit](docs/community-data) covers what the original service exposes. Automatic reporting is limited to public lobby and match status. Per-match scores and rounds still need a validated game data source. Imported save counters stay separate.
+The [data audit](docs/community-data) describes the original service. Updated clients report the round, score, kills, headshots and available revive counts. Guest results arrive at game over. Solo, private and LAN games stay off the board. Imported save counters stay separate.
 
 ## Game integration
 
 The [source tree](src) contains the Windows and Android integration modules and headers. The Windows packaging scripts require external compiler tools and theme inputs. The original game, generated translations, profiles and signing material are excluded.
 
-The [navigation checks](tests/navigation) cover a temporary path correction for stalled walkers. Both Android builds passed isolated navigation checks. Live co-op across platforms still needs verification. See [test instructions](tests) for coverage.
+The [navigation checks](tests/navigation) cover a temporary path correction for stalled walkers. Both Android builds passed isolated navigation checks. Two public PC and ARM64 test matches ran on the same Wi-Fi network. Full ARM32 co-op verification is pending. See [test instructions](tests) for coverage.
 
 ## First launch
 

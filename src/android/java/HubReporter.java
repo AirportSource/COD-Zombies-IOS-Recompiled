@@ -12,15 +12,19 @@ import org.json.JSONObject;
 
 /** Explicitly paired, private to this app install. No game credentials. */
 final class HubReporter {
-    private static native long poll(boolean enabled);
+    private static native String poll(boolean enabled,boolean guests,String session);
+    private static native void reply(int status,String body);
+    private static final class Rejected extends IOException {
+        final int status;
+        Rejected(int status){this.status=status;}
+    }
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
     private final Activity owner;
     private final boolean report;
     private final File file;
     private volatile String site="",status="Not linked";
-    private String secret="",session="";
-    private long generation;
-    private int sequence;
+    private String secret="";
+    private volatile boolean guests;
     HubReporter(Activity activity){
         owner=activity;report=activity instanceof NativeGameActivity;
         file=new File(activity.getNoBackupFilesDir(),"community.json");
@@ -30,6 +34,7 @@ final class HubReporter {
                 JSONObject obj=read(in);
                 String url=origin(obj.getString("origin")),key=obj.getString("key");
                 if(!key.matches("[A-Za-z0-9_-]{43}"))throw new IOException();
+                guests=obj.optBoolean("guests",false);
                 secret=key;site=url;status="Linked to "+site;
             }catch(Exception e){status="Pair again to enable reporting";}
         });
@@ -68,15 +73,29 @@ final class HubReporter {
             if(!token.isEmpty())conn.setRequestProperty("Authorization","Bearer "+token);
             try(OutputStream out=conn.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
             int http=conn.getResponseCode();
-            if(http==401||http==403)throw new SecurityException();
-            if(http==409&&path.equals("/api/report")){
-                generation=0;throw new IllegalStateException("Refresh session");
-            }
-            if(http!=200)throw new IOException();
+            if(http==401)throw new SecurityException();
+            if(http!=200)throw new Rejected(http);
             try(InputStream in=conn.getInputStream()){return read(in);}
         }finally{conn.disconnect();}
     }
-    void pair(String address,String code,boolean listed){
+    boolean guestSharing(){return guests;}
+    private void save(String url,String key,boolean share)throws Exception{
+        File tmp=new File(file.getParentFile(),"community.tmp");
+        try(FileOutputStream out=new FileOutputStream(tmp)){
+            out.write(new JSONObject().put("origin",url).put("key",key).put("guests",share)
+                .toString().getBytes(StandardCharsets.UTF_8));
+        }
+        if(!tmp.renameTo(file))throw new IOException();
+        guests=share;
+    }
+    void setGuestSharing(boolean share){
+        worker.execute(()->{
+            if(!paired())return;
+            try{save(site,secret,share);message("Sharing settings saved");}
+            catch(Exception e){message("Could not save sharing settings");}
+        });
+    }
+    void pair(String address,String code,boolean listed,boolean share){
         worker.execute(()->{
             if(paired())return;
             try{
@@ -85,18 +104,16 @@ final class HubReporter {
                     .put("platform",android.os.Process.is64Bit()?"arm64":"arm32");
                 String key=post(url,"/api/link",data,"").getString("token");
                 if(!key.matches("[A-Za-z0-9_-]{43}"))throw new IOException();
-                try(FileOutputStream out=new FileOutputStream(file)){
-                    out.write(new JSONObject().put("origin",url).put("key",key).toString().getBytes(StandardCharsets.UTF_8));
-                }
-                secret=key;site=url;generation=0;message("Linked to "+site);
+                save(url,key,share);
+                secret=key;site=url;message("Linked to "+site);
             }catch(Exception e){message("Could not link. Check the HTTPS address and device code.");}
         });
     }
     void unlink(){
         worker.execute(()->{
             if(!paired())return;
-            if(report)poll(false);
-            String url=site,key=secret;site=secret="";
+            if(report)poll(false,false,"");
+            String url=site,key=secret;site=secret="";guests=false;
             if(!file.delete()&&file.exists()){message("Local unlink failed. Revoke the device on the server.");return;}
             try{post(url,"/api/unlink",new JSONObject(),key);message("Device unlinked");}
             catch(SecurityException e){message("Device unlinked");}
@@ -106,24 +123,31 @@ final class HubReporter {
     private void next(){
         if(!paired())return;
         try{
-            long event=poll(true);
-            if(event==0)return;
-            long number=event>>>16;
-            int state=(int)((event>>>8)&255);
-            if(number!=generation){sequence=0;generation=number;session=UUID.randomUUID().toString();}
-            if(sequence==0&&state>=3)return;
-            String[] states={"","waiting","playing","finished","abandoned"};
-            JSONObject data=new JSONObject().put("session",session).put("seq",++sequence)
-                .put("state",states[state]).put("mode","coop").put("capacity",4)
-                .put("players",event&15).put("map",(event>>>4)&15)
-                .put("visibility","public").put("assisted",false);
-            if(state==1)data.put("round",0);
-            for(int i=0;i<3;i++){
-                try{post(site,"/api/report",data,secret);status="Linked to "+site;return;}
-                catch(IOException e){if(i==2)throw e;Thread.sleep(500L<<i);}
+            String job=poll(true,guests,UUID.randomUUID().toString());
+            if(job==null)return;
+            int split=job.indexOf('\n');
+            String path=job.substring(0,split);
+            JSONObject data=new JSONObject(job.substring(split+1));
+            boolean result=path.equals("/api/result");
+            long started=android.os.SystemClock.elapsedRealtime();
+            for(int i=0;i<(result?12:3)&&android.os.SystemClock.elapsedRealtime()-started<28000;i++){
+                try{
+                    JSONObject answer=post(site,path,data,secret);
+                    reply(200,answer.toString());
+                    status="Linked to "+site;
+                    return;
+                }catch(Rejected e){
+                    reply(e.status,"");
+                    if(e.status<500&&e.status!=429&&!(result&&e.status==403)){
+                        if(e.status==403&&path.equals("/api/participant"))return;
+                        throw e;
+                    }
+                }catch(IOException e){/* Reuse the same event sequence on retry. */}
+                Thread.sleep(result?1000:500L<<i);
             }
+            status="Report delayed. Check your connection.";
         }catch(SecurityException e){
-            site=secret="";file.delete();poll(false);
+            site=secret="";guests=false;file.delete();poll(false,false,"");
             message("Device link expired. Pair again to resume.");
         }catch(Exception e){status="Update failed. Check your connection.";}
     }

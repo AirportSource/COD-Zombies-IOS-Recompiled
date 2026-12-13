@@ -119,7 +119,8 @@ dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
 .modal{padding:24px}
 .modal .section-title{margin-bottom:14px}
 .modal .person{padding-left:0;padding-right:0}
-.modal .thumb{width:100%;height:126px;margin:2px 0 18px}
+.modal .thumb{display:block;width:100%;height:100px;margin:2px 0 14px}
+.modal .thumb svg{object-fit:cover}
 .modal p{margin:14px 0;font-size:14px;line-height:1.55}
 .modal .state{margin:6px 0}
 .listing{max-height:53vh;overflow:auto}
@@ -159,9 +160,16 @@ dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
 }
 
 .rankfilters>.tabs{flex-wrap:wrap}
-.scoreline{max-width:48%;color:#dbdbde;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.modal .squadmember{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 12px;padding:10px 0}
+.modal .scoreline,.modal .scorepending{grid-column:1/-1;color:#dbdbde;white-space:normal}
+.modal .scoreline{display:grid;grid-template-columns:1.3fr 1fr 1.1fr 1fr;gap:5px;font-variant-numeric:tabular-nums}
+.scoreline strong{font:18px Barlow;overflow-wrap:anywhere}
+.scoreline small{color:var(--gray);font-size:12px}
+.modal .scorepending{font-size:13px;color:var(--gray)}
+@media(max-height:700px){.modal .thumb{display:none}}
 .person .num{overflow-wrap:anywhere}
 @media(max-width:440px){
- .scoreline{font-size:12px;max-width:42%}
+ .scoreline strong{font-size:16px}
+ .scoreline small{font-size:11px}
  .rankfilters>.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
 }

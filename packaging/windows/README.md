@@ -1,4 +1,12 @@
-# Windows v0.3.7
+# Windows v0.3.8
+
+This build smooths remote co-op movement and supports opt-in guest reports, personal match statistics and automatic public Quick Game host detection. See the [update guide](../UPDATES.md) for private repository access.
+
+- Installer SHA-256 — `a019e8843e442a47a4bc15a40815a3e53ce3a929eb491255c481e4f04a6a3644`
+- Player SHA-256 — `93cf90cb86c5556a5e4069ae5b9fdd07fbdf90526dc42d131f859da2b81dbfc5`
+- Microsoft Defender found no threats in local scans of these two files. The updater verifies the release with a separate ECDSA signature. Neither file has an Authenticode signature.
+
+## Windows v0.3.7 archive
 
 The launcher includes the [Community Hub](https://codzrecompiled.win), optional public room reporting and [verified updates](../UPDATES.md). It shares the Android airfield background. Run the new EXE once to reuse an existing verified import. The Hub uses the Microsoft Edge WebView2 Runtime and offers an external browser fallback.
 

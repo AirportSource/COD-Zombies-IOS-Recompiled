@@ -14,7 +14,7 @@ static void trial_inputs(u32 f){
             if(watch&&getenv("CODZ_CAPTURE_GAIT")&&ms>=2650&&ms-2650<ms-previous)capture_to("crouch13.bmp");
             if(watch)for(int i=0;i<3;i++){
                 RemotePose *r=remote.slot+i;
-                if(r->present&&ms<10300)fprintf(stderr,"SMOOTH %u %d %d %d %d %d %d\n",ms,r->offsetX,r->offsetZ,r->lean,r->blend,(int)lroundf(r->x),(int)lroundf(r->z));
+                if(r->present&&ms<10300)fprintf(stderr,"SMOOTH %u %d %d %d %d %d %d\n",ms,r->offsetX,r->offsetZ,r->lean,r->blend,(int)lroundf(r->track.x),(int)lroundf(r->track.z));
             }
             if(watch&&previous<500&&ms>=500){word(loc.pad+36)=1024;word(loc.pad+32)=-155;}
             if(!watch){

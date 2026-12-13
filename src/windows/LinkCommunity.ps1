@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'COD-Zombies-Recompiled'
 $path=Join-Path $root 'community.dat'
+$guestSetting=Join-Path $root 'community-guests.opt'
 $scope=[Security.Cryptography.DataProtectionScope]::CurrentUser
 if ($Unlink) {
     $record=[Text.Encoding]::Unicode.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($path),$null,$scope)).Split([char]10)
@@ -13,6 +14,7 @@ if ($Unlink) {
         Write-Warning 'Server unlink was not confirmed. Ask the hub operator for revocation.'
     }
     Remove-Item -LiteralPath $path
+    if(Test-Path -LiteralPath $guestSetting){Remove-Item -LiteralPath $guestSetting}
     Write-Output 'Local reporting is off.'
     exit
 }
@@ -30,6 +32,7 @@ try {
     $bytes=[Text.Encoding]::Unicode.GetBytes($base+[char]10+$reply.token)
     $encrypted=[Security.Cryptography.ProtectedData]::Protect($bytes,$null,$scope)
     [IO.Directory]::CreateDirectory($root)|Out-Null
+    if(Test-Path -LiteralPath $guestSetting){Remove-Item -LiteralPath $guestSetting}
     [IO.File]::WriteAllBytes($path,$encrypted)
     Write-Output "Linked $($reply.name). Start a new game to enable public match reporting."
 } finally {

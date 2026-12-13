@@ -8,15 +8,93 @@ static int layout_ptr(u32 p,u32 n){return p>=0x1000&&p<sizeof mem&&n<=sizeof mem
 static u32 rd(u32 p){
     if(p==0xa15080)return 0x1000;
     if(p==0xa1513c)return 0x2000;
+    if(p==0xa1a54c)return 0x1500;
+    if(p==0xa1a58c)return 0x1600;
+    if(p==0xa1a558)return 0x3000;
     return layout_ptr(p,4)?mem[p/4]:0;
 }
-#include "../../src/hub/events.h"
+static unsigned sent;
+static void pose_publish(unsigned code){sent=code;}
+#include "../../src/hub/reporter.h"
 #define cell(a) mem[(a)/4]
 static HubUpdate event(uint64_t t,unsigned state,unsigned players){
     HubUpdate u={0};
     assert(hub_take(&u,t));
     assert(u.state==state&&u.players==players&&u.map==2);
     return u;
+}
+static const char session[]="ff6eb661-d549-41b6-9aa4-68f762c22d20";
+static const char ok[]="{\"id\":\"0cd02992-68d9-4bab-9f4b-318d05bc83cf\"}";
+static void stats_and_guests(void){
+    HubUpdate u;
+    const unsigned host=0x2300,guest=0x2400;
+    cell(0x2108)=2;
+    cell(0x1500)=0x2a6a68;cell(0x1508)=0x1700;cell(0x1548)=3692239767u;
+    cell(0x1600)=0x2ac9f4;cell(0x1644)=4;
+    cell(0x1700)=0x2b46dc;cell(0x179c)=0x1800;
+    cell(0x1800)=0x2a4da0;cell(0x1818)=0x1700;
+    cell(0x181c)=30;cell(0x1820)=1550;cell(0x1824)=1;cell(0x1828)=3;
+    cell(0x3000)=0x2a4e1c;cell(0x3400)=0x3500;cell(0x3404)=1;
+    cell(0x3500)=0x33fd6;cell(0x3524)=0x3600;cell(0x3528)=1;
+    cell(0x3600)=0x89c906eb;cell(0x3624)=41;
+    cell(host+0xe4)=0x1700;
+    atomic_store(&hub_feed.enabled,1);
+    hub_game_frame(1,70000); /* Private game. */
+    assert(!hub_take(&u,70001));
+    hub_public_window(71000);hub_game_frame(1,71000);
+    u=event(71000,HUB_PLAYING,2);
+    assert(u.stats.score==1550&&u.stats.kills==3&&u.stats.headshots==1);
+    assert(u.stats.round==4&&u.stats.has_revives&&!u.stats.revives);
+    assert(hub_job(&reporting,u,session)&&strstr(reporting.json,"\"score\":1550"));
+    hub_response(&reporting,200,ok);
+    hub_game_frame(1,71001);assert(sent==0xf2);
+    assert(!hub_peer_mark(guest,0xd1)&&hub_peer_mark(guest,0xf4));
+    hub_game_frame(1,71100);assert(hub_take(&u,71100)&&u.state==HUB_SEAT);
+    assert(hub_job(&reporting,u,session)&&!strcmp(reporting.path,"/api/seat"));
+    hub_response(&reporting,200,"{\"code\":\"truncated\"}");
+    assert(!atomic_load(&hub_feed.available));
+    hub_response(&reporting,200,"{\"code\":\"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG\"}");
+    unsigned codes[44];
+    for(unsigned i=0;i<44;i++){hub_game_frame(1,71200+i*40);codes[i]=sent;}
+    assert(codes[0]==0xf5);
+    cell(0x3624)=43;cell(0x1644)=5;cell(0x1828)=10;cell(0x1820)=2400;
+    hub_game_frame(1,74000);assert(!hub_take(&u,74000));
+    hub_game_frame(1,75000);u=event(75000,HUB_PLAYING,2);
+    assert(u.stats.revives==2&&u.stats.kills==10&&u.stats.round==5);
+    cell(0x1820)=50;cell(0x1828)=1;cell(0x1644)=1;cell(0x3624)=0;
+    cell(0x1310)=2;hub_game_frame(0,75100);u=event(75100,HUB_FINISHED,2);
+    assert(u.stats.score==2400&&u.stats.kills==10&&u.stats.round==5&&u.stats.revives==2);
+    cell(0x1310)=0;cell(host+0xe0)=0x100;cell(guest+0xe0)=0x200;
+    cell(guest+0xe4)=0x1700;
+    hub_public_window(76000);hub_game_frame(1,76001);hub_peer_mark(host,0xf2);
+    assert(!hub_feed.guest); /* Linked, guest sharing off. */
+    atomic_store(&hub_feed.guest_opt,1);
+    hub_depart(76002);hub_game_frame(1,76003);hub_peer_mark(host,0xf2);
+    assert(!hub_feed.guest); /* Private even if the host offers. */
+    hub_public_window(76100);hub_game_frame(1,76101);
+    hub_peer_mark(guest,0xf2);hub_peer_mark(host,0xf1);
+    assert(!hub_feed.guest); /* Self and wrong map. */
+    hub_peer_mark(host,0xf2);hub_game_frame(1,76102);
+    assert(hub_feed.guest&&sent==0xf4);
+    for(unsigned i=0;i<44;i++)if(i!=13)hub_peer_mark(host,codes[i]);
+    assert(!hub_take(&u,76103)); /* Packet lost. */
+    for(unsigned i=0;i<44;i++)hub_peer_mark(host,codes[i]);
+    assert(hub_take(&u,76104)&&u.state==HUB_CLAIM);
+    assert(hub_job(&reporting,u,session)&&!strcmp(reporting.path,"/api/participant"));
+    assert(strstr(reporting.json,"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"));
+    hub_response(&reporting,403,"");assert(atomic_load(&hub_feed.joined)!=u.generation);
+    hub_response(&reporting,200,ok);assert(atomic_load(&hub_feed.joined)==u.generation);
+    cell(0x1820)=990;cell(0x1828)=7;cell(0x1824)=2;cell(0x3624)=1;
+    hub_game_frame(1,77000);cell(0x1310)=2;hub_game_frame(0,77500);
+    u=event(77500,HUB_RESULT,0);
+    assert(hub_job(&reporting,u,session)&&!strcmp(reporting.path,"/api/result"));
+    assert(strstr(reporting.json,"0cd02992-")&&strstr(reporting.json,"\"score\":990"));
+    assert(u.stats.revives==1&&u.stats.headshots==2&&u.stats.kills==7);
+    hub_game_frame(0,78000);assert(!hub_take(&u,78000));
+    cell(0x1310)=0;hub_public_window(80000);hub_game_frame(1,80001);
+    hub_peer_mark(host,0xf2);hub_depart(80002);
+    assert(!hub_take(&u,80002)); /* Guest left without a result. */
+    puts("PASS public Quick Game, score vs cash, revive delta, counter reset, guest consent, seat recovery and personal result");
 }
 int main(void){
     HubUpdate u;
@@ -60,4 +138,6 @@ int main(void){
     atomic_store(&hub_feed.enabled,0);
     hub_game_frame(1,68000);assert(!hub_take(&u,68000));
     puts("PASS opt-in, lobby, seats, host role, heartbeat, results, exit and expiry");
+    stats_and_guests();
+    return 0;
 }

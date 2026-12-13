@@ -13,7 +13,7 @@ test('Loopback service rejects foreign origins, oversized requests and expired t
   await new Promise(resolve=>sock.close(resolve));
   const child=spawn(process.execPath,['server.mjs'],{
     cwd:new URL('../',import.meta.url),
-    env:{...process.env,HUB_MODE:'local',HUB_LOCAL_DIR:'memory://',HUB_ORIGIN:'',HUB_RELINK:'no',
+    env:{...process.env,HUB_MODE:'',HUB_LOCAL_DIR:'memory://',HUB_ORIGIN:'',HUB_READ_URL:'',HUB_WRITE_URL:'',HUB_RELINK:'no',
       HUB_LOCAL_INVITE:'Example',PORT:String(port)},stdio:['ignore','pipe','inherit']
   });
   const lines=createInterface({input:child.stdout});
@@ -29,6 +29,10 @@ test('Loopback service rejects foreign origins, oversized requests and expired t
       if(line.startsWith('Community hub')){ready=true;break}
     }
     assert.ok(ready&&code?.length===43);
+    const empty=await (await fetch(base+'/api/board?compact=1')).json();
+    assert.equal(empty.demo,false);
+    assert.equal(empty.local,true);
+    assert.deepEqual(empty.matches,[]);
     const data={code,platform:'windows',listed:true};
     assert.equal((await post('link',data,null,{Origin:'https://elsewhere.invalid'})).status,403);
     assert.equal((await post('link',data,null,{'Content-Type':'text/plain'})).status,415);

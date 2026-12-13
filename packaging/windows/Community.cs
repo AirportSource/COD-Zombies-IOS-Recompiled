@@ -15,6 +15,11 @@ using Microsoft.Web.WebView2.WinForms;
 partial class Setup {
     const string HubSite="https://codzrecompiled.win";
     static readonly string Pairing=Path.Combine(Root,"community.dat");
+    static readonly string GuestOpt=Path.Combine(Root,"community-guests.opt");
+    static void SetGuestOpt(bool enabled){
+        if(enabled)File.WriteAllText(GuestOpt,"public-coop");
+        else File.Delete(GuestOpt);
+    }
     static readonly Color Ink=Color.FromArgb(17,19,21), Tile=Color.FromArgb(45,47,50);
     static Button ServiceButton(Control parent,string label,EventHandler click){
         var b=new Button{Text=label,FlatStyle=FlatStyle.Flat,AutoSize=true,BackColor=Tile,ForeColor=Color.WhiteSmoke,
@@ -53,17 +58,24 @@ partial class Setup {
         }
     }
     static void DeviceDialog(Form owner){
-        using(var f=ServiceForm("Device link",570,320)){
+        using(var f=ServiceForm("Device link",570,380)){
             bool linked=Regular(Pairing);
-            var box=Options(f,linked?"Your device is linked. Unlink to stop sharing public rooms you host.":
-                "Optional reporting for public rooms you host. Enter a one-time code from the Hub operator. Never enter your game password.");
+            var box=Options(f,(linked?"Your device is linked. ":"Enter a one-time Hub code, never your game password. ")+
+                "Public hosts share the map, round and their own match stats. Private and solo games stay off the Hub.");
             TextBox code=Secret(box);code.Visible=!linked;
             var listed=new CheckBox{Text="Make my Hub name and history public",AutoSize=true,Visible=!linked};
             box.Controls.Add(listed);
+            var guests=new CheckBox{Text="Share my results when I join a public co-op game",AutoSize=true,Checked=linked&&Regular(GuestOpt)};
+            box.Controls.Add(guests);
             var status=new Label{AutoSize=true,MaximumSize=new Size(490,0),Text="Changes apply when you next launch the game."};box.Controls.Add(status);
+            if(linked)guests.CheckedChanged+=(s,e)=>{
+                try{SetGuestOpt(guests.Checked);status.Text="Sharing settings saved. Restart the game to apply changes.";}
+                catch{status.Text="Could not save your sharing settings.";guests.Enabled=false;}
+            };
             ServiceButton(box,linked?"Unlink device":"Link device",async (s,e)=>{
-                string value=code.Text.Trim();code.Clear();bool expose=listed.Checked;
+                string value=code.Text.Trim();code.Clear();bool expose=listed.Checked,share=guests.Checked;
                 if(!linked&&!Regex.IsMatch(value,@"\A[\w-]{43}\z")){status.Text="Invalid code.";return;}
+                guests.Enabled=false;
                 ((Button)s).Enabled=false;status.Text="Connecting…";
                 try{
                     string result=await Task.Run(()=>{
@@ -76,16 +88,18 @@ partial class Setup {
                                 }
                             }catch(Exception){}
                             File.Delete(Pairing);
+                            SetGuestOpt(false);
                             return confirmed?"Unlinked.":"Local link removed. Ask the Hub operator to revoke the device.";
                         }
                         dynamic data=HubRequest("link",new {code=value,platform="windows",listed=expose},null);
                         string key=data["token"];
                         if(!Regex.IsMatch(key,@"\A[A-Za-z0-9_-]{43}\z"))throw new InvalidDataException();
                         ProtectPath(Pairing,HubSite+"\n"+key);
+                        SetGuestOpt(share);
                         return "Linked to "+(string)data["name"]+". Restart the game to begin reporting.";
                     });
                     if(!f.IsDisposed)status.Text=result;
-                }catch(Exception){if(!f.IsDisposed){status.Text="Link failed. Check your code and connection.";((Button)s).Enabled=true;}}
+                }catch(Exception){if(!f.IsDisposed){status.Text="Link failed. Check your code and connection.";guests.Enabled=true;((Button)s).Enabled=true;}}
             });
             f.ShowDialog(owner);
         }

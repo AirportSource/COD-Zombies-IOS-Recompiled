@@ -1,6 +1,6 @@
 # Zombies Recompiled · Community Hub
 
-The [public board](https://codzrecompiled.win) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.7 include the board and optional host reporting. The v0.3.6 builds do not report to the Hub.
+The [public board](https://codzrecompiled.win) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.8 add opt-in guest results and individual match statistics to the board and host reporting introduced in v0.3.7. The v0.3.6 builds do not report to the Hub.
 
 ## Preview and tests
 
@@ -12,13 +12,13 @@ npm test
 npm start
 ~~~
 
-Open http://127.0.0.1:4388. The default demo serves 118 fictional sessions, accepts no writes and never contacts the game service. The first page refreshes every 20 seconds while visible. Extended results stay in place while browsing. On Windows, `Start preview.cmd` opens this demo.
+Open http://127.0.0.1:4387 for a local, writable board. The Windows shortcut `Start preview.cmd` keeps preview data under `%LOCALAPPDATA%\COD-Zombies-Recompiled\hub-preview` by default. Local databases are independent of the public website. The first page refreshes every 20 seconds while visible. Only an explicit `HUB_MODE=demo` starts the read-only fixtures on port 4388.
 
 For an empty loopback API on port 4387, set `HUB_MODE=local` before starting. Set `HUB_LOCAL_DIR` to a private directory outside the checkout for persistence. The default is temporary. For local API testing only, set `HUB_LOCAL_INVITE=Example` to print a pairing code once on startup. Add `HUB_RELINK=yes` for an existing profile. Clear these variables after use. The game integrations require a trusted HTTPS endpoint.
 
 - Node tests cover the HTTP boundary, reporting, expiry, consent, pagination and public views.
 - For a real database check, provision a **disposable cluster** on 127.0.0.1 with an empty database named `codz_test`. Set `HUB_TEST_URL` to its administrator URI and run `node tools/postgres-check.mjs`. This creates cluster roles and test records. Dispose of the cluster afterwards.
-- From the repository root, compile `tests/hub/events.c` with a C17 compiler and run the test executable. It uses synthetic game states. The three game integrations still need live HTTPS, disconnect, host migration and end-of-game testing.
+- From the repository root, compile `tests/hub/events.c` with a C17 compiler and run the test executable. It exercises host and guest events with synthetic game states. For a cross-device check use separate linked aliases, one public host and an opted-in guest. Check the same match ID on the live board, in both histories and on each map leaderboard. Test a disconnect separately. Host migration is unsupported.
 
 ### Local deployment rehearsal
 
@@ -65,7 +65,9 @@ On a paired development installation use `-Publish` to send only the previewed f
 - **Windows** — Restart the game after linking. The runtime reads the per-user DPAPI record at startup. For a separate development origin, see [LinkCommunity.ps1](../src/windows/LinkCommunity.ps1).
 - **Android** — The app stores the Hub credential in private, no-backup storage.
 
-The paired host sends a new random report ID, map, occupancy, capacity and state after the launcher receives a public room registration. A worker sends updates outside the render thread, normally every 15 seconds. Full waiting rooms are hidden. Reports expire after 45 seconds. A timeout does not imply completion. Unlisted hosts still share anonymous room facts. The integration does not read or forward game credentials, raw game session identifiers, peer addresses or saves. The server sees the network address of HTTP clients.
+The paired host reports an explicitly registered public lobby, then its active match. When Quick Game selects a host directly, reporting starts in play after checking the public lobby, current map and host role. Each match gets a new random ID. The worker sends state changes, updated counters at most once every four seconds during normal play, and a heartbeat at least every 15 seconds while connected. Full waiting rooms are hidden. The playing roster retains the peak number of participants. Reports expire after 45 seconds. A timeout does not imply completion. Unlisted hosts still share anonymous room facts.
+
+On each guest device enable **Share my results when I join a public co-op game** before joining. The host offers a short-lived seat over the existing peer extension. Only a guest in a public session with the same map accepts an offer from its current host. A seat can be claimed once. Concurrent guests retry on later offers. The participant authenticates directly to the Hub. Its device credential stays on the device. Match reporting sends no original game password, raw game session identifier, peer address or save file. The server sees HTTP clients' network addresses.
 
 ## Protocol and limits
 
@@ -74,7 +76,7 @@ The paired host sends a new random report ID, map, occupancy, capacity and state
 - `POST /api/link` accepts a JSON object with code, platform (windows, arm32 or arm64) and listed. Keep the returned token on the device. Remaining POSTs require an Authorization header with the Bearer token. Requests are limited to 4 KiB. `/api/profile` takes a listed boolean. `/api/unlink` takes an empty object.
 - `POST /api/me` with an empty JSON object returns the paired alias, listing status and current device session if present. `/api/progress` stores a single summary for this device. `/api/progress/remove` takes an empty object. Only the counters defined in `validateProgress` are accepted. Do not send a raw save.
 - `/api/report` accepts session (UUIDv4), seq starting at 1, map, mode, capacity, players, state, visibility set to public, assisted, and optional round and stats. Use round 0 while waiting, then a positive number or null. Retry a request with identical data and sequence. One host can have one current report. Finish an active game explicitly or mark a cancelled session abandoned.
-- The API also supports a single-use guest seat via `/api/seat` with the Hub match id, `/api/participant` with the returned code and `/api/result` with id and personal stats within five minutes of completion. These endpoints are for integration tests until guest pairing is implemented in the clients.
-- Only participating public hosts using compatible builds appear. There is no global feed. The automatic integration does not yet collect rounds, kills, headshots, revives or score, and does not report solo or private games. Missing counters appear as dashes. The API accepts self-reported counters for testing. Assisted reports are excluded when flagged. Clients cannot assign confirmed status. No independent score verifier is configured.
+- The host requests a guest seat via `/api/seat`. The guest submits the code to `/api/participant` and sends its own stats to `/api/result` at game over. The API accepts one result within five minutes of host completion. The client briefly retries if it finishes first. Leaving early or closing the app can leave missing results.
+- Only participating public hosts on compatible builds appear. Solo, private and LAN games are excluded. The round comes from the current wave and cumulative score, kills and headshots from the local player's scoreboard. Revives use the change in the local lifetime counter during this match. Missing counters appear as dashes. Results are client reported. Assisted reports are excluded when flagged. Clients cannot assign confirmed status. No independent score verifier is configured.
 
 The site uses the project's original generated night illustration, original SVG graphics, and bundled Barlow Condensed and Rubik Dirt fonts. See the licenses in public/art.
