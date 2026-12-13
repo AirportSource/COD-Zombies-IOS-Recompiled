@@ -82,7 +82,7 @@ static DWORD WINAPI hub_worker(void *arg){
     WinHttpSetTimeouts(session,3500,3500,3500,3500);
     HubWorker *worker=&reporting;
     char uuid[40]={0},alias[32];unsigned active=0,prompted=0;
-    wchar_t base[1160],path[1200],opt[1200],auth[144]={0};
+    wchar_t base[1160],path[1200],opt[1200],solo[1200],achievements[1200],auth[144]={0};
     for(;;){
         unsigned rev=hub_snapshot(alias);
         if(!rev||!*alias){SecureZeroMemory(auth,sizeof auth);active=0;Sleep(200);continue;}
@@ -91,21 +91,26 @@ static DWORD WINAPI hub_worker(void *arg){
             *worker=(HubWorker){0};
             hub_paths(alias,base);
             swprintf(path,1200,L"%ls.dat",base);swprintf(opt,1200,L"%ls.guests",base);
+            swprintf(achievements,1200,L"%ls.achievements",base);
+            swprintf(solo,1200,L"%ls.solo",base);
             if(!hub_read_link(path,alias,auth)){
                 if(prompted!=rev){prompted=rev;hub_welcome(alias);}
                 Sleep(350);continue;
             }
-            if(!hub_authorize(rev,GetFileAttributesW(opt)!=INVALID_FILE_ATTRIBUTES))continue;
+            if(!hub_authorize(rev,GetFileAttributesW(opt)!=INVALID_FILE_ATTRIBUTES,
+                              GetFileAttributesW(solo)!=INVALID_FILE_ATTRIBUTES))continue;
             active=rev;
         }
         if(GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES){
             atomic_store(&hub_feed.enabled,0);active=0;prompted=rev;continue;
         }
         atomic_store(&hub_feed.guest_opt,GetFileAttributesW(opt)!=INVALID_FILE_ATTRIBUTES);
+        atomic_store(&hub_feed.solo_opt,GetFileAttributesW(solo)!=INVALID_FILE_ATTRIBUTES?rev:0);
+        atomic_store(&hub_feed.achievement_opt,GetFileAttributesW(achievements)!=INVALID_FILE_ATTRIBUTES?rev:0);
         HubUpdate ev;
         if(!hub_take(&ev,GetTickCount64())){Sleep(180);continue;}
         if(ev.account_epoch!=active||active!=atomic_load(&hub_epoch))continue;
-        if(worker->generation!=ev.generation){
+        if(ev.state!=HUB_ACHIEVEMENTS&&worker->generation!=ev.generation){
             GUID g;if(FAILED(CoCreateGuid(&g)))continue;
             snprintf(uuid,sizeof uuid,"%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
                 g.Data1,g.Data2,g.Data3,g.Data4[0],g.Data4[1],g.Data4[2],g.Data4[3],
@@ -114,7 +119,9 @@ static DWORD WINAPI hub_worker(void *arg){
         if(!hub_job(worker,ev,uuid))continue;
         int result=ev.state==HUB_RESULT;
         for(int attempt=0;attempt<(result?12:3)&&GetTickCount64()-ev.created<30000;attempt++){
-            if(active!=atomic_load(&hub_epoch)||GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES)break;
+            if(active!=atomic_load(&hub_epoch)||GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES||
+               (ev.state==HUB_ACHIEVEMENTS&&GetFileAttributesW(achievements)==INVALID_FILE_ATTRIBUTES)||
+               (ev.solo&&GetFileAttributesW(solo)==INVALID_FILE_ATTRIBUTES))break;
             char body[1024];
             int status=hub_post(session,L"https://codzrecompiled.win",auth,worker->json,worker->path,body);
             if(active==atomic_load(&hub_epoch))hub_response(worker,status,body);

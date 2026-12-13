@@ -2,10 +2,11 @@
 #include <commctrl.h>
 #pragma comment(lib,"comctl32.lib")
 enum {APPLY=100,FIELD,SLIDER,FPS,SHOWFPS,NOAIM,ADSSLIDER,ROOMS,ROOM_ACTION,SERVER_BROWSER,MOUSE_SLIDER,DEV_PIN,DEV_OPEN,DEV_GOD,DEV_POINTS,DEV_ITEM,PROFILE_BTN,PING_BTN};
-enum {COMMUNITY_BTN=125,UPDATES_BTN};
+enum {COMMUNITY_BTN=125,UPDATES_BTN,SETTINGS_TAB,MAPS_TAB,MAP_LIST,LEAVE_MAP,MAP_HOST,MAP_JOIN};
 enum {RS_NAME=410,RS_MAP,RS_MODE,RS_CREATE,RS_INVITE,RS_JOIN,RS_CODE,RS_COPY,RS_BACK,RS_PLAYERS,RS_QUICK,RS_HOSTNAME,RS_BROWSE,RS_LIST,RS_REFRESH,RS_PUBLIC,RS_ONAME,RS_CONNECT};
 static struct Panel {
-    HWND window,slider,ads,mouse,list,edit;
+    HWND window,slider,ads,mouse,list,edit,maps;
+    int custom;
     int type,done,secret,angle,scale,percent,width,height,side,counter,ping,unassisted,tools,flags;
     HFONT fonts[4];HBRUSH bg;
     u32 answer;
@@ -44,6 +45,49 @@ static void choice(const wchar_t *caption,int id,int x,int y,int width,int heigh
 }
 #include "account_launcher.inc"
 static u32 profile_input(int secret,u32 answer);
+/* The catalog and the four stock map slots are separate namespaces. */
+static const CustomMap *selected_custom_map(void){
+    LRESULT i=SendMessageW(panel.maps,LB_GETCURSEL,0,0);
+    return i>=0&&(unsigned)i<CUSTOM_COUNT?custom_catalog+i:NULL;
+}
+static void map_tab(int open){
+    HWND p=panel.window;
+    panel.custom=open;
+    for(HWND c=GetWindow(p,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT)){
+        int id=GetDlgCtrlID(c);
+        if(id==SETTINGS_TAB||id==MAPS_TAB||id==IDCANCEL||id==APPLY)continue;
+        ShowWindow(c,(id==MAP_LIST||id==MAP_HOST||id==MAP_JOIN)==open?SW_SHOWNA:SW_HIDE);
+    }
+    SetDlgItemTextW(p,IDCANCEL,open?L"Back":L"Exit");
+    SetDlgItemTextW(p,APPLY,open?L"Play Solo":L"Play");
+    SetFocus(open?panel.maps:GetDlgItem(p,APPLY));
+    RedrawWindow(p,NULL,NULL,RDW_INVALIDATE|RDW_ALLCHILDREN);
+}
+static void map_page(HDC dc){
+    const CustomMap *m=selected_custom_map();
+    if(!m)return;
+    label(dc,0,ASH,28,91,330,24,DT_LEFT,L"SELECT A CHALLENGE");
+    label(dc,0,ORANGE,360,91,132,24,DT_RIGHT,L"SOLO   /   LAN");
+    label(dc,1,ORANGE,28,207,464,28,DT_LEFT,m->base);
+    label(dc,1,LITE,28,248,464,28,DT_LEFT,m->brief);
+    label(dc,1,LITE,28,277,464,28,DT_LEFT,m->gear);
+    rectfill(dc,28,329,464,1,TILE);
+    label(dc,0,ORANGE,28,349,464,24,DT_LEFT,L"LOCAL CO-OP    /    2 TO 4 PLAYERS");
+    label(dc,0,LITE,28,378,464,26,DT_LEFT,L"Join the first open One Window room on this network.");
+    label(dc,0,ASH,28,477,464,26,DT_LEFT,L"PC and Android players need the same map version.");
+    label(dc,0,ASH,28,508,464,26,DT_LEFT,L"No saves, records or Hub stats in Custom Maps.");
+    rectfill(dc,28,panel.height-82,464,1,TILE);
+}
+static void draw_map_row(DRAWITEMSTRUCT *d){
+    if(d->itemID>=CUSTOM_COUNT)return;
+    RECT r=d->rcItem;
+    int selected=!!(d->itemState&ODS_SELECTED),w=r.right-r.left;
+    rectfill(d->hDC,0,r.top,w,50,selected?TILE:INK);
+    if(selected)rectfill(d->hDC,0,r.top,4,50,RED);
+    label(d->hDC,1,selected?LITE:ASH,16,r.top,w-100,50,DT_LEFT,custom_catalog[d->itemID].name);
+    if(selected)label(d->hDC,0,ORANGE,w-98,r.top,82,50,DT_RIGHT,L"SELECTED");
+    if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&r);
+}
 static void paint_choice(DRAWITEMSTRUCT *draw){
     int id=draw->CtlID,bw=draw->rcItem.right,bh=draw->rcItem.bottom;
     HDC out=draw->hDC;
@@ -51,6 +95,13 @@ static void paint_choice(DRAWITEMSTRUCT *draw){
     COLORREF bg=(draw->itemState&ODS_DISABLED)?RGB(53,56,60):(id==APPLY||id==ROOM_ACTION||id==RS_CONNECT||id==RS_CREATE)?(press?RGB(145,36,26):RED):(press?RGB(68,70,75):TILE);
     rectfill(out,0,0,bw,bh,focus?LITE:bg);rectfill(out,1,1,bw-2,bh-2,bg);
     wchar_t value[96];GetWindowTextW(draw->hwndItem,value,96);
+    if(id==SETTINGS_TAB||id==MAPS_TAB){
+        int selected=panel.custom==(id==MAPS_TAB);
+        rectfill(out,1,1,bw-2,bh-2,selected?TILE:INK);
+        if(selected)rectfill(out,0,bh-3,bw,3,RED);
+        label(out,1,selected?LITE:ASH,0,0,bw,bh-2,DT_CENTER,value);
+        return;
+    }
     if(id==PROFILE_BTN&&!panel.type){paint_profile_button(out,bw,bh);return;}
     if(id==SHOWFPS||id==NOAIM||id==PING_BTN){
         int on=id==SHOWFPS?panel.counter:id==PING_BTN?panel.ping:!panel.unassisted;
@@ -74,7 +125,8 @@ static void paint_panel(HDC out){
     night_scene(out,panel.side,width,panel.height);
     night_tally(out,30,23);
     const wchar_t *title=entry?(panel.secret?L"Game password (use a unique one)":L"Enter Text"):L"Settings   /   F1";
-    label(out,2,LITE,72,17,entry?width-96:206,46,DT_LEFT,title);
+    if(!panel.type&&panel.custom){map_page(out);return;}
+    if(panel.type)label(out,2,LITE,72,17,entry?width-96:206,46,DT_LEFT,title);
     if(entry){
         label(out,0,ASH,28,63,width-56,24,DT_LEFT,L"PRESS ENTER TO CONFIRM");
         return;
@@ -86,7 +138,8 @@ static void paint_panel(HDC out){
         RECT screen=display.rcMonitor;
         swprintf(resolution,64,L"Auto   \u00b7   %ld \u00d7 %ld",screen.right-screen.left,screen.bottom-screen.top);
     }
-    label(out,0,ASH,260,23,width-288,34,DT_RIGHT,resolution);
+    if(panel.type)label(out,0,ASH,260,23,width-288,34,DT_RIGHT,resolution);
+    else label(out,0,ASH,355,23,137,34,DT_RIGHT,resolution);
     rectfill(out,28,74,width-56,1,RGB(81,78,73));
     wchar_t angle[32];swprintf(angle,32,L"%d\u00b0",panel.angle);
     label(out,1,LITE,28,92,345,28,DT_LEFT,L"Horizontal Field of View");
@@ -101,7 +154,14 @@ static void paint_panel(HDC out){
     rectfill(out,28,panel.height-82,width-56,1,TILE);
 }
 static void finish_panel(int id){
-    if(id==IDCANCEL){panel.done=-1;return;}
+    if(id==IDCANCEL){
+        if(panel.custom){map_tab(0);return;}
+        panel.done=-1;return;
+    }
+    if(panel.custom){
+        custom_map=selected_custom_map();
+        if(!custom_map)return;
+    }
     if(panel.type==2){
         wchar_t text[64]={0};GetWindowTextW(panel.edit,text,64);
         WideCharToMultiByte(CP_UTF8,0,text,-1,span(panel.answer,256),256,NULL,NULL);
@@ -156,11 +216,16 @@ static LRESULT CALLBACK panel_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
         if((HWND)lp==panel.slider||(HWND)lp==panel.ads||(HWND)lp==panel.mouse)return (LRESULT)panel.bg;
         SetBkColor((HDC)wp,INK);SetTextColor((HDC)wp,LITE);
         return (LRESULT)panel.bg;
+    case WM_CTLCOLORLISTBOX:
+        if(panel.maps&&(HWND)lp==panel.maps)return (LRESULT)panel.bg;
+        break;
     case WM_MEASUREITEM:
+        if(wp==MAP_LIST){((MEASUREITEMSTRUCT*)lp)->itemHeight=52;return TRUE;}
         if(wp==FPS){((MEASUREITEMSTRUCT*)lp)->itemHeight=25;return TRUE;}
         break;
     case WM_DRAWITEM:{
         DRAWITEMSTRUCT *item=(DRAWITEMSTRUCT*)lp;
+        if(wp==MAP_LIST){draw_map_row(item);return TRUE;}
         if(wp==FPS){
             RECT r=item->rcItem;int index=(int)item->itemID;
             int hot=(item->itemState&ODS_SELECTED)&&!(item->itemState&ODS_COMBOBOXEDIT);
@@ -183,6 +248,26 @@ static LRESULT CALLBACK panel_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_COMMAND:{
         int id=LOWORD(wp);
+        if(!panel.type&&(id==MAPS_TAB||id==SETTINGS_TAB)&&HIWORD(wp)==BN_CLICKED){
+            map_tab(id==MAPS_TAB);return 0;
+        }
+        if(id==MAP_LIST){
+            if(HIWORD(wp)==LBN_SELCHANGE)InvalidateRect(window,NULL,FALSE);
+            if(HIWORD(wp)==LBN_DBLCLK&&panel.custom)finish_panel(APPLY);
+            return 0;
+        }
+        if(panel.custom&&(id==MAP_HOST||id==MAP_JOIN)&&HIWORD(wp)==BN_CLICKED){
+            if(!selected_custom_map())return 0;
+            window_lobby=id;
+            if(room_dialog(window))finish_panel(APPLY);
+            else SetFocus(GetDlgItem(window,id));
+            window_lobby=0;
+            return 0;
+        }
+        if(id==LEAVE_MAP&&custom_map){
+            should_restart=quit=1;panel.done=-1;return 0;
+        }
+        if((panel.custom||custom_map)&&(id==ROOMS||id==PROFILE_BTN||id==SERVER_BROWSER))return 0;
         if((id==COMMUNITY_BTN||id==UPDATES_BTN)&&HIWORD(wp)==BN_CLICKED){
             wchar_t path[2048],cmd[2150],hubArgs[80]=L"--hub";
             char currentAlias[32]={0};
@@ -259,8 +344,8 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
     }
     int entry=type==2,width=entry?458:520,height=entry?274:540;
 #ifdef CODZ_PUBLIC
-    int browser=type!=2;
-    if(browser)height+=50;
+    int browser=type!=2&&!custom_map;
+    if(browser||(custom_map&&type==1))height+=50;
     if(!type)height+=50;
 #endif
     int tools=type==1&&playing&&solo_enabled&&!room.active&&!network_match;
@@ -313,6 +398,17 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
 
 #ifdef CODZ_PUBLIC
     if(!type){
+        choice(L"Settings",SETTINGS_TAB,72,16,116,46);
+        choice(L"Custom Maps",MAPS_TAB,193,16,156,46);
+        panel.maps=control(L"LISTBOX",L"",MAP_LIST,28,126,464,58,
+            LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|WS_VSCROLL);
+        for(unsigned i=0;i<CUSTOM_COUNT;i++)SendMessageW(panel.maps,LB_ADDSTRING,0,(LPARAM)custom_catalog[i].name);
+        SendMessageW(panel.maps,LB_SETCURSEL,0,0);
+        ShowWindow(panel.maps,SW_HIDE);
+        choice(L"Host Co-op",MAP_HOST,28,417,226,44);
+        choice(L"Join Co-op",MAP_JOIN,266,417,226,44);
+        ShowWindow(GetDlgItem(p,MAP_HOST),SW_HIDE);
+        ShowWindow(GetDlgItem(p,MAP_JOIN),SW_HIDE);
         choice(L"Online Profile",PROFILE_BTN,28,446,width-56,42);
         choice(L"Updates",UPDATES_BTN,307,496,185,42);
     }
@@ -332,7 +428,8 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
             choice(L"Unlock Developer Mode",DEV_OPEN,198,446,294,42);
         }
     }
-    if(!entry)choice(L"Host / Join",ROOMS,28,height-61,150,39);
+    if(custom_map&&!entry)choice(L"Leave Custom Map",LEAVE_MAP,28,tools?496:446,width-56,42);
+    else if(!entry)choice(L"Host / Join",ROOMS,28,height-61,150,39);
     choice(type?L"Cancel":L"Exit",IDCANCEL,width-326,height-61,135,39);
     choice(entry?L"Confirm":type?L"Apply":L"Play",APPLY,width-179,height-61,151,39);
     if(wnd)EnableWindow(wnd,FALSE);
@@ -355,18 +452,22 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
                 if(type==1&&!(msg.lParam&(1u<<30)))panel.done=-1;
                 continue;
             }
-            if(browser&&msg.wParam==VK_F5){
+            if(browser&&!panel.custom&&msg.wParam==VK_F5){
                 if(islist)SendMessageW(panel.list,CB_SHOWDROPDOWN,FALSE,0);
                 if(!(msg.lParam&(1u<<30)))SendMessageW(GetDlgItem(p,SERVER_BROWSER),BM_CLICK,0,0);
                 continue;
             }
 #endif
-            if(!islist&&msg.wParam==VK_ESCAPE){panel.done=-1;break;}
+            if(!islist&&msg.wParam==VK_ESCAPE){
+                if(panel.custom){map_tab(0);continue;}
+                panel.done=-1;break;
+            }
             if(!islist&&msg.wParam==VK_RETURN){
                 int id=GetDlgCtrlID(GetFocus());
+                if(id==SETTINGS_TAB||id==MAPS_TAB||id==LEAVE_MAP){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
                 if(id==DEV_PIN){SendMessageW(GetDlgItem(p,DEV_OPEN),BM_CLICK,0,0);continue;}
                 if(id>=DEV_OPEN&&id<=DEV_ITEM){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
-                if(id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==COMMUNITY_BTN||id==UPDATES_BTN||id==ROOMS||id==SERVER_BROWSER){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
+                if(id==MAP_HOST||id==MAP_JOIN||id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==COMMUNITY_BTN||id==UPDATES_BTN||id==ROOMS||id==SERVER_BROWSER){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
                 finish_panel(id==IDCANCEL?IDCANCEL:APPLY);break;
             }
         }
@@ -383,7 +484,7 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
 }
 static int live_options_message(MSG *msg){
     if(msg->message==WM_KEYDOWN){
-        if(msg->wParam==VK_F5){
+        if(msg->wParam==VK_F5&&!custom_map){
             if(!(msg->lParam&(1u<<30))){pending_view=VIEW_BROWSER;finish_panel(APPLY);}
             return 1;
         }
@@ -393,7 +494,7 @@ static int live_options_message(MSG *msg){
         }
         if(msg->wParam==VK_RETURN&&!SendMessageW(panel.list,CB_GETDROPPEDSTATE,0,0)){
             int id=GetDlgCtrlID(GetFocus());
-            if(id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==COMMUNITY_BTN||id==UPDATES_BTN||id==ROOMS||id==SERVER_BROWSER)SendMessageW(GetFocus(),BM_CLICK,0,0);
+            if(id==LEAVE_MAP||id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==COMMUNITY_BTN||id==UPDATES_BTN||id==ROOMS||id==SERVER_BROWSER)SendMessageW(GetFocus(),BM_CLICK,0,0);
             else finish_panel(id==IDCANCEL?IDCANCEL:APPLY);
             return 1;
         }

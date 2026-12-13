@@ -20,12 +20,15 @@ def rows(tag):
 import hashlib
 source=get(p/'gameplay.h')
 recovery=source[source.index('/* iOS 1.5.0. At small'):source.index('/* Only the solo game thread')]
-assert hashlib.sha256(recovery.encode()).hexdigest()=='6747de8f8b96a32733536280a033b91dc8ebc06edcc5284948cb7092d108c57f'
+assert hashlib.sha256(recovery.encode()).hexdigest()=='b59b0d74522141ac6d864c83d914d7b24e9e6cfc20b9c2bd7d7cc29f26e9af8b'
 for folder in [p,b,a]:
  assert recovery in get(folder/'gameplay.h')
 assert all('walker_recovery(' in get(path) for path in [p/'controls.inc',b/'coop.c',a/'coop64.c'])
-assert all(x not in recovery for x in ['word(root+', 'word(col+', 'word(hp+', 'word(ai+64)'])
+assert all(x not in recovery for x in ['word(root+', 'word(col+', 'word(hp+', 'word(wave+'])
+assert recovery.count('word(ai+64)=')==1 and 'word(ai+64)=1;' in recovery
+assert 'solo&&total==1' in recovery and 's->stalled>=12000' in recovery
 print("Navigation source SHA-256",hashlib.sha256(recovery.encode()).hexdigest())
+print("Archived pre-fix runs (for historical comparison only)")
 for level,name,total in [(0,'Nacht der Untoten',2),(1,'Verruckt',2),(2,'Shi No Numa',0),(3,'Der Riese',1)]:
  tag='v'+str(level)
  lines=get(w/(tag+'.txt')).splitlines();data=rows(tag)
@@ -43,7 +46,7 @@ for level,name,total in [(0,'Nacht der Untoten',2),(1,'Verruckt',2),(2,'Shi No N
  for key,q in data.items():
   if q[-1][11]==0:
    assert max(abs(q[-1][2]-q[-1][6]),abs(q[-1][4]-q[-1][8]))<450
-   print('  Original in-game timeout at barrier left unchanged',hex(key))
+   print('  Archived pre-fix timeout at barrier',hex(key))
 for tag in ['force0','force1']:
  line=next(l for l in get(w/(tag+'.txt')).splitlines() if l.startswith('WP '))
  assert line.split()[3:6]==['1273949b','-3755','6499']

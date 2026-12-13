@@ -11,10 +11,11 @@ JNIEXPORT jstring JNICALL Java_org_codex_codz_nativearm32_HubReporter_identity(J
     return (*env)->NewStringUTF(env,text);
 }
 JNIEXPORT jstring JNICALL Java_org_codex_codz_nativearm32_HubReporter_poll(
-        JNIEnv *env,jclass cls,jint epoch,jboolean active,jboolean guests,jstring session){
+        JNIEnv *env,jclass cls,jint epoch,jboolean active,jboolean guests,jboolean solo,jboolean achievements,jstring session){
     (void)cls;
     if(!epoch||(unsigned)epoch!=atomic_load(&hub_epoch))return NULL;
-    if(active&&!hub_authorize((unsigned)epoch,guests?1:0))return NULL;
+    if(active&&!hub_authorize((unsigned)epoch,guests?1:0,solo?1:0))return NULL;
+    atomic_store(&hub_feed.achievement_opt,active&&achievements?(unsigned)epoch:0);
     if(!active){
         atomic_store(&hub_feed.enabled,0);
         atomic_store(&hub_feed.read,atomic_load(&hub_feed.write));

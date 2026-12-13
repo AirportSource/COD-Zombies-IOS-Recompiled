@@ -172,6 +172,25 @@ static void public_request(int map){online_request(ON_QUICK,map,0,L"");}
 #include "match_browser.inc"
 static void landing_sound(u32 player);
 static void trial_inputs(u32 f);
+/* Recognize the stock Solo / New Game / map list controls in the same
+ * logical coordinate space as the game. Only enter a known menu once. */
+static void custom_enter(u32 frame){
+    static unsigned step,next;
+    if(frame>1100)custom_fail("Could not open the solo map selector.");
+    if(step>=3||frame<150||frame<next||touch_when)return;
+    MenuItem items[128];
+    int n=menu_items(items),row=-1,full=0;
+    int y=step==0?60:step==1?100:100+40*(int)custom_map->slot;
+    for(int i=0;i<n;i++){
+        if(items[i].x||items[i].w!=game_width||items[i].h!=40)continue;
+        full++;
+        if(items[i].y==y)row=i;
+    }
+    if(row<0||n!=(step==0?5:step==1?3:6)||full!=(step==0?4:step==1?1:5))return;
+    tap_menu(frame+1,92,items[row].y+18);
+    next=frame+25;
+    ++step;
+}
 static void play_frame(u32 frame){
     static int wasActive,fire,use,grenade,sprint;
     static u32 lastPhase=888,lastPlayer,releasePlayer;
@@ -183,16 +202,27 @@ static void play_frame(u32 frame){
         lastPhase=loc.phase;lastPlayer=loc.player;
     }
     playing=active;
-    hub_account_tick();
-    if(room.active||(online_run.action&&online_run.action!=ON_PUBLIC))hub_depart(GetTickCount64());
-    else hub_game_frame(active,GetTickCount64());
+    if(custom_map){
+        if(active&&!custom_started){
+            if(custom_map->group_count>=32||custom_groups!=(1u<<custom_map->group_count)-1)custom_fail("Could not load the custom map. Please check your game files.");
+            custom_started=1;
+            fprintf(stderr,"CUSTOM playing %s frame=%u\n",custom_map->id,frame);
+        }
+        if(custom_started&&loc.phase==UINT32_MAX){should_restart=quit=1;reason=0x463cc;return;}
+        if(!custom_started&&!room.active)custom_enter(frame);
+    }else{
+        hub_account_tick();
+        hub_match_frame(active,network_match||online_run.action,
+            room.active||(online_run.action&&online_run.action!=ON_PUBLIC),
+            sandbox_game.god||(solo_unlocked&&solo_request),GetTickCount64());
+    }
     if(loc.phase==3)network_match=1;
     if(loc.phase==UINT32_MAX)network_match=0;
     solo_enabled=active&&solo_available(loc.player,network_match);
     if(!loc.player||network_match||room.active)solo_unlocked=0;
     solo_tools(active?loc.player:0,network_match,loc.phase!=UINT32_MAX,solo_unlocked?solo_request:0);
     solo_request=0;solo_god=sandbox_game.god;
-    walker_recovery(active?loc.player:0,active?rd(rd(0xa15088)+28):0);
+    walker_recovery(active?loc.player:0,active?rd(rd(0xa15088)+28):0,network_match);
     if(preview&&(pending_view||browsing_match)){
         browse_in_game(frame,modal_solo());
         if(quit)return;
@@ -203,7 +233,7 @@ static void play_frame(u32 frame){
         online_stop("manual control");
     if(online_run.action)online_play(frame,active);
     else if(room.active&&!room.complete)room_play(frame,active);
-    else if(!active&&preview&&focused&&!pub.phase&&!live_options&&!browsing_match&&!pending_view)menu_controls(frame,loc.phase);
+    else if(!active&&(!custom_map||custom_started)&&preview&&focused&&!pub.phase&&!live_options&&!browsing_match&&!pending_view)menu_controls(frame,loc.phase);
     if(pub.phase&&!live_query)public_tick(frame,active,GetTickCount64());
     back_request=0;
     if(!preview&&frame%180==0&&getenv("CODZ_TEST_ONLINE")){

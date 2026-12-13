@@ -98,6 +98,70 @@ static void stats_and_guests(void){
     assert(!hub_take(&u,80002)); /* Guest left without a result. */
     puts("PASS public Quick Game, score vs cash, revive delta, counter reset, guest consent, seat recovery and personal result");
 }
+static void solo_scores(void){
+    HubUpdate u;
+    unsigned rev=atomic_load(&hub_epoch);
+    HubWorker worker={0};
+    cell(0x2108)=0;cell(0x1310)=0;
+    cell(0x1644)=1;cell(0x1820)=500;cell(0x1828)=cell(0x1824)=0;
+    assert(hub_authorize(rev,1,0));
+    hub_match_frame(1,0,0,0,81000);
+    assert(!hub_take(&u,81000)); /* Guest sharing does not imply solo consent. */
+    assert(hub_authorize(rev,0,1));
+    cell(0x1644)=0;hub_match_frame(1,0,0,0,81250);assert(!hub_take(&u,81250));
+    cell(0x1644)=1;hub_match_frame(1,0,0,0,81500);
+    u=event(81500,HUB_PLAYING,1);assert(u.solo&&!u.stats.has_revives);
+    assert(hub_job(&worker,u,session)&&!strcmp(worker.path,"/api/report"));
+    assert(strstr(worker.json,"\"mode\":\"solo\"")&&strstr(worker.json,"\"capacity\":1"));
+    assert(!strstr(worker.json,"revives")&&u.stats.score==500);
+    hub_response(&worker,200,ok);
+    assert(hub_peer_mark(0x2400,0xf4)&&!hub_feed.asked);
+    cell(0x1310)=1;hub_match_frame(0,0,0,0,98000); /* Paused. */
+    u=event(98000,HUB_PLAYING,1);assert(hub_job(&worker,u,session));
+    cell(0x1310)=0;cell(0x1644)=4;cell(0x1820)=2150;cell(0x1828)=19;cell(0x1824)=7;
+    hub_match_frame(1,0,0,0,98400);
+    cell(0x1310)=2;cell(0x1820)=0;cell(0x1828)=0;cell(0x1824)=0;
+    hub_match_frame(0,0,0,0,98600);
+    u=event(98600,HUB_FINISHED,1);
+    assert(u.solo&&u.stats.score==2150&&u.stats.kills==19&&u.stats.headshots==7&&u.stats.round==4);
+    assert(hub_job(&worker,u,session)&&worker.seq==3&&strstr(worker.json,"\"state\":\"finished\""));
+    hub_match_frame(0,0,0,0,98700);assert(!hub_take(&u,98700));
+    /* Network transitions and private runs must never become solo reports. */
+    for(unsigned k=0;k<4;k++){
+        cell(0x1310)=0;cell(0x2108)=k==3?1:0;
+        hub_match_frame(1,k==0,k==1,k==2,99000);
+        cell(0x2108)=0;hub_match_frame(1,0,0,0,99100);
+        cell(0x1310)=2;hub_match_frame(0,0,0,0,99200);
+        assert(!hub_take(&u,99200));
+    }
+    for(unsigned k=0;k<4;k++){
+        cell(0x1310)=0;hub_match_frame(1,0,0,0,100000);
+        u=event(100000,HUB_PLAYING,1);assert(u.solo);
+        if(k==0)cell(0x1020)=0; /* exited to menu */
+        if(k==1)cell(0x1548)=911915992u; /* different map */
+        if(k==2)cell(0x2108)=1; /* network roster appears */
+        hub_match_frame(1,0,0,k==3,100100);
+        u=event(100100,HUB_ABANDONED,1);assert(u.solo);
+        cell(0x2108)=0;cell(0x1020)=2;cell(0x1548)=3692239767u;
+        cell(0x1310)=2;hub_match_frame(0,0,0,0,100200);
+        assert(!hub_take(&u,100200));
+    }
+    cell(0x1310)=0;hub_match_frame(1,0,0,0,101000);
+    assert(hub_authorize(rev,0,0));hub_match_frame(1,0,0,0,101100);
+    assert(!hub_take(&u,101100)); /* Consent withdrawn before delivery. */
+    assert(hub_authorize(rev,0,1));
+    cell(0x1310)=2;hub_match_frame(0,0,0,0,101200);
+    assert(!hub_take(&u,101200));
+    cell(0x1310)=0;hub_match_frame(1,0,0,0,102000);
+    event(102000,HUB_PLAYING,1);
+    hub_select_account("NewPlayer");assert(!hub_solo_enabled());
+    assert(hub_authorize(atomic_load(&hub_epoch),0,1));
+    hub_match_frame(1,0,0,0,102100);
+    cell(0x1310)=2;hub_match_frame(0,0,0,0,102200);
+    assert(!hub_take(&u,102200));
+    hub_select_account("");cell(0x1310)=0;
+    puts("PASS solo consent, scoreboard, pause, game over, abandonment, tools, network and profile isolation");
+}
 static void account_switches(void){
     HubUpdate item;
     char user[32]={0};
@@ -112,7 +176,7 @@ static void account_switches(void){
     assert(!hub_enabled());
     hub_registered(2,99000);
     assert(!hub_take(&item,99010));
-    assert(hub_authorize(first,1));
+    assert(hub_authorize(first,1,0));
     hub_game_frame(0,99100);
     assert(event(99100,HUB_WAITING,1).account_epoch==first);
     hub_depart(99150);event(99150,HUB_ABANDONED,1);
@@ -121,8 +185,8 @@ static void account_switches(void){
     hub_account_tick();
     unsigned next=hub_snapshot(user);
     assert(!strcmp(user,"Second")&&next!=first&&!hub_enabled());
-    assert(!hub_authorize(first,1)&&!hub_take(&item,100001));
-    assert(hub_authorize(next,0)&&!atomic_load(&hub_feed.guest_opt));
+    assert(!hub_authorize(first,1,0)&&!hub_take(&item,100001));
+    assert(hub_authorize(next,0,0)&&!atomic_load(&hub_feed.guest_opt));
     hub_registered(2,100002);
     item=event(100003,HUB_WAITING,1);assert(item.account_epoch==next);
     profile[0x2f7]=0;hub_account_tick();
@@ -131,12 +195,46 @@ static void account_switches(void){
     hub_account_tick();
     unsigned back=hub_snapshot(user);
     assert(back!=first&&!strcmp(user,"Primary")&&!hub_enabled());
-    assert(!hub_authorize(next,1)&&!hub_authorize(first,1));
-    assert(hub_authorize(back,1));
+    assert(!hub_authorize(next,1,0)&&!hub_authorize(first,1,0));
+    assert(hub_authorize(back,1,0));
     strcpy((char*)profile+0x2d5,"With spaces");
     hub_account_tick();hub_snapshot(user);
     assert(!strncmp(user,"Player_",7)&&strlen(user)==23&&!hub_enabled());
     puts("PASS authenticated account selection, A/B/A, delayed jobs, opt-in isolation and logout");
+}
+static void achievements(void){
+    const unsigned rev=atomic_load(&hub_epoch);
+    assert(hub_authorize(rev,0,0));
+    HubUpdate u;
+    HubWorker worker={.generation=19,.seq=3};
+    strcpy(worker.session,session);
+    cell(0x3000)=0x2a4e1c;cell(0x3478)=0x3800;cell(0x347c)=0;
+    hub_achievements(200000);assert(!hub_take(&u,200000));
+    atomic_store(&hub_feed.achievement_opt,rev);
+    hub_achievements(202000);assert(hub_take(&u,202000)&&u.state==HUB_ACHIEVEMENTS);
+    assert(hub_job(&worker,u,NULL)&&!strcmp(worker.json,"{\"ids\":[]}"));
+    assert(!strcmp(worker.path,"/api/achievements"));
+    hub_response(&worker,200,"{}");assert(worker.generation==19&&worker.seq==3&&!strcmp(worker.session,session));
+    cell(0x347c)=2;cell(0x3800)=108;cell(0x3804)=1;
+    hub_achievements(204000);assert(hub_take(&u,204000));
+    assert(hub_job(&worker,u,NULL)&&!strcmp(worker.json,"{\"ids\":[1,108]}"));
+    hub_response(&worker,503,"");hub_achievements(206000);assert(!hub_take(&u,206000));
+    hub_achievements(265000);assert(hub_take(&u,265000));
+    assert(hub_job(&worker,u,NULL));hub_response(&worker,200,"{}");
+    cell(0x3800)=1;cell(0x3804)=108;hub_achievements(330000);assert(!hub_take(&u,330000));
+    cell(0x3804)=17;hub_achievements(332000);assert(!hub_take(&u,332000));
+    cell(0x3804)=1;hub_achievements(335000);assert(!hub_take(&u,335000));
+    cell(0x347c)=107;hub_achievements(338000);assert(!hub_take(&u,338000));
+    cell(0x347c)=2;cell(0x3478)=0x3ffc;hub_achievements(340000);assert(!hub_take(&u,340000));
+    cell(0x3478)=0x3800;cell(0x347c)=106;
+    for(unsigned i=1,n=0;i<=108;i++)if(i!=17&&i!=67)cell(0x3800+4*n++)=i;
+    hub_achievements(343000);assert(hub_take(&u,343000)&&u.count==106);
+    assert(hub_job(&worker,u,NULL)&&strstr(worker.json,",107,108]}")&&strlen(worker.json)<sizeof worker.json);
+    cell(0x347c)=103;hub_achievements(346000);
+    atomic_store(&hub_feed.achievement_opt,0);assert(!hub_take(&u,346000));
+    atomic_store(&hub_feed.achievement_opt,rev);cell(0x347c)=98;hub_achievements(349000);
+    hub_select_account("DifferentAccount");assert(!hub_take(&u,349000)&&!atomic_load(&hub_feed.achievement_opt));
+    puts("PASS achievement opt-in, valid IDs, canonical upload, retries, full list and account isolation");
 }
 int main(void){
     HubUpdate u;
@@ -181,6 +279,8 @@ int main(void){
     hub_game_frame(1,68000);assert(!hub_take(&u,68000));
     puts("PASS opt-in, lobby, seats, host role, heartbeat, results, exit and expiry");
     stats_and_guests();
+    solo_scores();
     account_switches();
+    achievements();
     return 0;
 }

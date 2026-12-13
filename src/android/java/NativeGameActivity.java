@@ -9,7 +9,7 @@ import java.io.*;
 import java.util.Locale;
 
 /** Local development runner for the user's original game image. */
-public final class NativeGameActivity extends Activity implements SurfaceHolder.Callback {
+public class NativeGameActivity extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("codz"); }
     private native int nativeStart(String directory,int width,int height,int logicalWidth);
     private native void nativeResize();
@@ -58,6 +58,7 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
     }
     public void onPose(int mode){runOnUiThread(()->{
         playerControls=(mode&1)!=0;
+        if(playerControls&&challengeCover!=null){surfaceRoot.removeView(challengeCover);challengeCover=null;}
         int visibility=playerControls&&(mode&4)==0?View.VISIBLE:View.GONE;
         jumpKey.setVisibility(visibility);duckKey.setVisibility(visibility);
         duckKey.setSelected((mode&2)!=0);duckKey.invalidate();
@@ -89,8 +90,11 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
     private int requestedFov=110;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);SetupActivity.setGameIcon(this);NightTheme.fonts(this);
-        hubReporter=new HubReporter(this);
-        prefs=getPreferences(MODE_PRIVATE);showFps=prefs.getBoolean("show_fps",true);
+        if(this instanceof ChallengeActivity){
+            challenge=getIntent().getIntExtra("challenge",1);
+            if(challenge<1||challenge>3)challenge=1;
+        }else hubReporter=new HubReporter(this);
+        prefs=challenge==0?getPreferences(MODE_PRIVATE):getSharedPreferences("org.codex.codz.nativearm32.NativeGameActivity",MODE_PRIVATE);showFps=prefs.getBoolean("show_fps",true);
         ads=prefs.getInt("ads_percent",100);noAssist=prefs.getBoolean("no_assist",false);
         saveOptics();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -123,12 +127,13 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,ob)->{
             if(r-l!=oright-ol||b-t!=ob-ot)v.post(this::updateDisplay);
         });
+        if(challenge!=0)challengeLoading(root);
         setContentView(root);game.getHolder().addCallback(this);
         status.setOnClickListener(v->{if(!showFps)showSettings();else setRate(requestedFps==60?90:requestedFps==90&&maxHz()>=120?120:60);});
         status.setOnLongClickListener(v->{showSettings();return true;});
-        setRate(getIntent().getIntExtra("fps",getPreferences(MODE_PRIVATE).getInt("fps",60)));
-        setFov(getIntent().getIntExtra("fov",getPreferences(MODE_PRIVATE).getInt("fov",110)));
-        setPadSensitivity(getPreferences(MODE_PRIVATE).getInt("pad_speed",240),getPreferences(MODE_PRIVATE).getInt("pad_aim",50));
+        setRate(getIntent().getIntExtra("fps",prefs.getInt("fps",60)));
+        setFov(getIntent().getIntExtra("fov",prefs.getInt("fov",110)));
+        setPadSensitivity(prefs.getInt("pad_speed",240),prefs.getInt("pad_aim",50));
         game.setOnTouchListener((v,e)->{
             if(!started||v.getWidth()<=0||v.getHeight()<=0)return true;
             int action=e.getActionMasked();int first=e.getActionIndex(),last=first+1;
@@ -142,7 +147,7 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
     private void setPadSensitivity(int speed,int aim){
         padSpeed=Math.max(90,Math.min(540,speed));padAim=Math.max(25,Math.min(100,aim));
         nativePadSensitivity(padSpeed,padAim);
-        getPreferences(MODE_PRIVATE).edit().putInt("pad_speed",padSpeed).putInt("pad_aim",padAim).apply();
+        prefs.edit().putInt("pad_speed",padSpeed).putInt("pad_aim",padAim).apply();
     }
     private native void nativeOptics(int ads,boolean off);
     private native void nativeCoop(int action,int map,int players,String name,String code,String ip,int port);
@@ -266,7 +271,7 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
         ScrollView scroll=new ScrollView(this);LinearLayout content=stack();scroll.addView(content);
         outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout video=stack(),input=stack(),coop=stack();LinearLayout[] pages={video,input,coop};
-        String[] names={"Display","Controls","Co-op Rooms"};
+        String[] names={"Display","Controls",challenge!=0?"One Window":"Co-op Rooms"};
         Button[] tabButtons=new Button[3];
         for(int i=0;i<pages.length;i++){
             int page=i;content.addView(pages[i]);pages[i].setVisibility(i==0?View.VISIBLE:View.GONE);
@@ -329,8 +334,39 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
         e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(size)});e.setText(value);box.addView(e);return e;
     }
     private HubReporter hubReporter;
+    private int challenge;
+    private View challengeCover;
+    private TextView challengeState;
+    private void leaveChallenge(String reason){
+        if(isFinishing()||isDestroyed())return;
+        waiting=false;
+        if(lobby!=null)lobby.dismiss();
+        if(!reason.isEmpty())Toast.makeText(getApplicationContext(),reason,Toast.LENGTH_LONG).show();
+        onBackPressed();
+    }
+    private void challengeLoading(FrameLayout root){
+        NightTheme.Sky cover=new NightTheme.Sky(this);
+        LinearLayout box=stack();box.setPadding(dp(18),0,dp(18),0);
+        box.addView(NightTheme.heading(this,"One Window"));
+        challengeState=label(box,challenge==1?"Loading challenge…":"Preparing local co-op…");
+        hint(box,"Defend the window downstairs beside the Mystery Box.");
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(NightTheme.EMBER));
+        box.addView(bar,new LinearLayout.LayoutParams(-1,dp(16)));
+        btn(box,"Cancel",v->leaveChallenge(""));
+        cover.addView(box,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));
+        cover.setClickable(true);
+        root.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+        challengeCover=cover;
+    }
+    File runtimeDirectory() throws IOException{return new File(getFilesDir(),"ios150");}
     private void communitySettings(){CommunityPanel.open(this,hubReporter);}
     private void coopOptions(LinearLayout box){
+        if(challenge!=0){
+            hint(box,"One Window · Custom Maps");
+            btn(box,"Leave One Window",v->{panel.dismiss();onBackPressed();});
+            return;
+        }
         LinearLayout services=new LinearLayout(this);box.addView(services);
         CommunityPanel.button(this,services,"Community Hub",this::communitySettings);
         CommunityPanel.button(this,services,"Updates",()->ReleaseUpdates.show(this));
@@ -399,13 +435,13 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
     private void showLobby(){
         waiting=true;controller.reset(false);
         LinearLayout body=stack();body.setPadding(dp(18),0,dp(18),0);
-        roster=label(body,"Joining room…");
+        roster=label(body,challenge==2?"Opening One Window…":challenge==3?"Looking for One Window…":"Joining room…");
         copy=btn(body,"",null);copy.setVisibility(View.GONE);
         ready=btn(body,"Waiting…",null);ready.setEnabled(false);
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
         lobby=NightTheme.dialog(this,"Co-op room",scroll,"Leave Room",null,null);
         lobby.setCanceledOnTouchOutside(false);
-        lobby.setOnDismissListener(d->{if(waiting){waiting=false;nativeCoop(8,0,0,"","","",0);releaseDiscovery();}});
+        lobby.setOnDismissListener(d->{if(waiting){waiting=false;if(challenge!=0){onBackPressed();return;}nativeCoop(8,0,0,"","","",0);releaseDiscovery();}});
         lobby.show();lobby.getWindow().setLayout(-1,-1);
     }
     private android.app.Dialog browser;
@@ -458,6 +494,9 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
     public void onCoop(int kind,String text,String code,int flags){
         runOnUiThread(()->{
             if(isFinishing()||isDestroyed())return;
+            if(challenge!=0&&(kind==31||kind==3)){
+                leaveChallenge(kind==3?text:"");return;
+            }
             if(kind==22){
                 if((flags&1)==0)soloUnlocked=false;
                 soloGod=(flags&2)!=0;return;
@@ -470,7 +509,8 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
             if(kind==1){
                 if(!waiting)return;
                 roster.setText(text);boolean host=(flags&1)!=0;
-                copy.setVisibility(host?0:8);
+                if(challenge!=0&&host)roster.append("\nFriends on the same network can select Custom Maps > Join Co-op.");
+                copy.setVisibility(host&&challenge==0?0:8);
                 copy.setText("Copy   "+code);
                 copy.setOnClickListener(v->{
                     android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -480,10 +520,11 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
                 ready.setText(host?"Start Match":(flags&4)==0?"Ready":"Not Ready");
                 ready.setOnClickListener(v->{ready.setEnabled(false);nativeCoop(host?7:6,0,0,"","","",0);});
             }else{
-                if(waiting){waiting=false;lobby.dismiss();}
+                if(waiting&&(kind!=4||flags!=0)){waiting=false;lobby.dismiss();}
                 if(kind==4){online=flags!=0;if(online){soloUnlocked=false;soloGod=false;}if(!online)releaseDiscovery();return;}
                 if(kind==3)releaseDiscovery();
-                toast(text);
+                if(challenge!=0&&kind==2)challengeState.setText("Starting local co-op… This can take 30 seconds.");
+                else toast(text);
             }
         });
     }
@@ -560,7 +601,7 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
     }
     private void setFov(int degrees){
         requestedFov=degrees==0?0:Math.max(70,Math.min(120,degrees));nativeFov(requestedFov);
-        getPreferences(MODE_PRIVATE).edit().putInt("fov",requestedFov).apply();
+        prefs.edit().putInt("fov",requestedFov).apply();
     }
     @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);if(intent.hasExtra("fps"))setRate(intent.getIntExtra("fps",60));if(intent.hasExtra("fov"))setFov(intent.getIntExtra("fov",110));}
     private void updateDisplay(){
@@ -586,11 +627,20 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
         }
         if(!started&&surfaceReady){
             started=true;
+            if(challenge>1){enableDiscovery();showLobby();}
             new Thread(()->{
                 try {
-                    int result=nativeStart(new File(getFilesDir(),"ios150").getAbsolutePath(),next.renderWidth,next.renderHeight,next.logicalWidth);
-                    runOnUiThread(()->status.setText("Game stopped ("+result+") · See boot.log"));
-                }catch(Exception e){runOnUiThread(()->status.setText("Setup failed · "+e.getMessage()));}
+                    File runtime=runtimeDirectory();
+                    if(challenge!=0)nativeCoop(30,challenge,0,"","","",0);
+                    int result=nativeStart(runtime.getAbsolutePath(),next.renderWidth,next.renderHeight,next.logicalWidth);
+                    runOnUiThread(()->{
+                        if(challenge!=0)leaveChallenge("Could not start One Window.");
+                        else status.setText("Game stopped ("+result+") · See boot.log");
+                    });
+                }catch(Exception e){runOnUiThread(()->{
+                    if(challenge!=0)leaveChallenge("One Window setup failed. Check your game files and storage.");
+                    else status.setText("Setup failed · "+e.getMessage());
+                });}
             },"CODZ ARM32").start();
         }
     }

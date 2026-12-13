@@ -1,3 +1,5 @@
+import {catalogue} from './achievements.mjs';
+const validAchievements=new Set(catalogue.map(a=>a.id));
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 
 export class RequestError extends Error {
@@ -46,6 +48,7 @@ export async function revokeAll(db,name){
     const p=await one(tx,'SELECT id FROM hub.player WHERE lower(name)=lower($1) FOR UPDATE',[name]);
     requireThat(p,404,'Unknown profile');
     await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[p.id]);
+    await tx.query('DELETE FROM hub.achievement_link WHERE device_id IN (SELECT id FROM hub.device WHERE player_id=$1)',[p.id]);
     await tx.query('DELETE FROM hub.progress WHERE device_id IN (SELECT id FROM hub.device WHERE player_id=$1)',[p.id]);
     await tx.query('UPDATE hub.device SET revoked=now() WHERE player_id=$1 AND revoked IS NULL',[p.id]);
     await tx.query('UPDATE hub.player SET listed=false WHERE id=$1',[p.id]);
@@ -236,7 +239,20 @@ export function validateProgress(b){
   requireThat(b.maps.reduce((n,m)=>n+m.kills,0)===b.kills);
   return b;
 }
-export const paths=new Set(['/api/unlink-others','/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
+async function uploadAchievements(tx,dev,b){
+  fields(b,['ids']);
+  const ids=b.ids;
+  requireThat(Array.isArray(ids)&&ids.length<=validAchievements.size&&
+              ids.every(id=>validAchievements.has(id))&&new Set(ids).size===ids.length);
+  const link=await one(tx,'SELECT started FROM hub.achievement_link WHERE device_id=$1 FOR UPDATE',[dev.id]);
+  requireThat(link,403,'Enable achievement sharing first');
+  if(!link.started)await tx.query('UPDATE hub.achievement_link SET started=now() WHERE device_id=$1',[dev.id]);
+  if(ids.length)await tx.query(
+    'INSERT INTO hub.unlock(device_id,achievement) SELECT $1,unnest($2::smallint[]) ON CONFLICT DO NOTHING',
+    [dev.id,ids]);
+  return {stored:true};
+}
+export const paths=new Set(['/api/achievements','/api/unlink-others','/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
 export async function submit(db,path,b,header){
   requireThat(paths.has(path),404,'Unknown path');
   return db.transaction(async tx=>{
@@ -252,6 +268,7 @@ export async function submit(db,path,b,header){
       await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[dev.player_id]);
       const other=await tx.query('UPDATE hub.device SET revoked=now() WHERE player_id=$1 AND id<>$2 AND revoked IS NULL RETURNING id',[dev.player_id,dev.id]);
       for(const row of other.rows){
+        await tx.query('DELETE FROM hub.achievement_link WHERE device_id=$1',[row.id]);
         await tx.query('DELETE FROM hub.progress WHERE device_id=$1',[row.id]);
         await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE device_id=$1 AND state IN ('waiting','playing') AND source='reported'",[row.id]);
       }
@@ -261,7 +278,8 @@ export async function submit(db,path,b,header){
       fields(b,[]);
       const player=await one(tx,'SELECT name,listed FROM hub.player WHERE id=$1',[dev.player_id]);
       const current=await one(tx,"SELECT id,request_id AS session,seq,state FROM hub.match WHERE device_id=$1 AND source='reported' AND state IN ('waiting','playing') AND last_seen>now()-interval '45 seconds'",[dev.id]);
-      return {...player,current:current??null};
+      const sharing=await one(tx,'SELECT 1 FROM hub.achievement_link WHERE device_id=$1',[dev.id]);
+      return {...player,achievements:!!sharing,current:current??null};
     }
     if(path==='/api/progress'){
       const payload=JSON.stringify(validateProgress(b));
@@ -275,9 +293,15 @@ export async function submit(db,path,b,header){
       await tx.query('DELETE FROM hub.progress WHERE device_id=$1',[dev.id]);
       return {removed:true};
     }
+    if(path==='/api/achievements')return uploadAchievements(tx,dev,b);
     if(path==='/api/report')return report(tx,dev,b);
     if(path==='/api/profile'){
-      fields(b,['listed']);requireThat(typeof b.listed==='boolean');
+      fields(b,['listed','achievements']);requireThat(typeof b.listed==='boolean');
+      if(b.achievements!==undefined){
+        requireThat(typeof b.achievements==='boolean');
+        if(b.achievements)await tx.query('INSERT INTO hub.achievement_link(device_id) VALUES($1) ON CONFLICT DO NOTHING',[dev.id]);
+        else await tx.query('DELETE FROM hub.achievement_link WHERE device_id=$1',[dev.id]);
+      }
       await tx.query('UPDATE hub.player SET listed=$1 WHERE id=$2',[b.listed,dev.player_id]);
       return {listed:b.listed};
     }
@@ -285,6 +309,7 @@ export async function submit(db,path,b,header){
       fields(b,[]);
       await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[dev.player_id]);
       await tx.query('DELETE FROM hub.progress WHERE device_id=$1',[dev.id]);
+      await tx.query('DELETE FROM hub.achievement_link WHERE device_id=$1',[dev.id]);
       await tx.query('UPDATE hub.device SET revoked=now() WHERE id=$1',[dev.id]);
       await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE device_id=$1 AND source='reported' AND state IN ('playing','waiting')",[dev.id]);
       return {revoked:true};

@@ -111,8 +111,8 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
     accept(req,'read',180);
     if(path==='/healthz'){
       await bounded(async()=>{
-        await db.query('SELECT name FROM hub.public_progress,hub.listings LIMIT 0');
-        if(writer)await writer.query('SELECT device_id FROM hub.progress LIMIT 0');
+        await db.query('SELECT a.name FROM hub.public_achievements a,hub.listings,hub.public_progress LIMIT 0');
+        if(writer)await writer.query('SELECT p.device_id FROM hub.progress p,hub.achievement_link LIMIT 0');
       });
       return json(200,{ok:true});
     }

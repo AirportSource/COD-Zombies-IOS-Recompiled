@@ -54,13 +54,21 @@ final class CommunityPanel {
         label(a,form,linked?"These settings apply only to this Online account.":
             "Optional. Public co-op hosts share their room and results. No game password is sent. Other Online accounts keep their own history.");
         CheckBox listed=new CheckBox(a);listed.setTextColor(Color.WHITE);
-        listed.setText("Show my name and history in the public directory");listed.setChecked(reporter.visible());
+        listed.setText("Show my profile and scores in public leaderboards");listed.setChecked(reporter.visible());
         form.addView(listed);
         CheckBox guests=new CheckBox(a);guests.setTextColor(Color.WHITE);
         guests.setText("Share my results as a public co-op guest");
         guests.setChecked(reporter.guestSharing());form.addView(guests);
+        CheckBox solo=new CheckBox(a);solo.setTextColor(Color.WHITE);
+        solo.setText("Share live solo games and scores with the Hub");
+        solo.setChecked(reporter.soloSharing());form.addView(solo);
         LinearLayout row=new LinearLayout(a);
         if(linked){
+            CheckBox awards=new CheckBox(a);awards.setTextColor(Color.WHITE);
+            awards.setText("Import and sync achievements from this save");
+            awards.setEnabled(reporter.supportsAchievements());
+            awards.setChecked(reporter.sharesAchievements());form.addView(awards);
+            label(a,form,"Only enable this if the local save belongs to "+name+". A shared save may include other players’ unlocks. Listed profiles show them publicly. Turn off and save to remove this device’s contribution.");
             form.addView(row);
             button(a,row,"Transfer code",()->reporter.transfer(id));
             button(a,row,"Sign out others",()->{
@@ -74,7 +82,7 @@ final class CommunityPanel {
                 show(NightTheme.dialog(a,"Unlink account",info,"Cancel","Unlink",()->reporter.unlink(id)));
             });
             show(NightTheme.dialog(a,"Hub account",scroll,"Back","Save",()->
-                reporter.settings(id,guests.isChecked(),listed.isChecked())));
+                reporter.settings(id,guests.isChecked(),listed.isChecked(),solo.isChecked(),awards.isChecked())));
             return;
         }
         label(a,form,"Leave the code blank for a new profile. A transfer from another device preserves your existing visibility. Never enter a game password.");
@@ -93,7 +101,7 @@ final class CommunityPanel {
                 Toast.makeText(a,"Invalid HUB- code. Nothing was sent. Generate a code with v0.3.10 or later.",Toast.LENGTH_LONG).show();
                 return;
             }
-            reporter.pair(id,proof,listed.isChecked(),guests.isChecked());
+            reporter.pair(id,proof,listed.isChecked(),guests.isChecked(),solo.isChecked());
         });
         form.addView(row);
         button(a,row,"Keep this account offline",()->{reporter.decline(id);dialog.dismiss();});

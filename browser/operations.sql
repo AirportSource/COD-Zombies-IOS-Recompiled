@@ -7,6 +7,27 @@ CREATE TABLE IF NOT EXISTS hub.progress (
   snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot)='object'),
   captured timestamptz NOT NULL DEFAULT now()
 );
+-- Separate, explicit consent per device. Null started means no valid sample yet.
+CREATE TABLE IF NOT EXISTS hub.achievement_link (
+  device_id uuid PRIMARY KEY REFERENCES hub.device(id) ON DELETE CASCADE,
+  started timestamptz
+);
+CREATE TABLE IF NOT EXISTS hub.unlock (
+  device_id uuid REFERENCES hub.achievement_link(device_id) ON DELETE CASCADE,
+  achievement smallint CHECK (achievement BETWEEN 1 AND 108 AND achievement NOT IN (17,67)),
+  observed timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id,achievement)
+);
+-- Only the earliest observation per player and achievement is returned.
+-- A left join distinguishes a valid empty snapshot from an absent one.
+CREATE OR REPLACE VIEW hub.public_achievements WITH (security_barrier=true) AS
+ SELECT p.name, min(a.started) AS started, u.achievement, min(u.observed) AS observed,
+        (array_agg(u.observed=a.started ORDER BY u.observed))[1] AS imported
+ FROM hub.player p JOIN hub.device d ON d.player_id=p.id
+ JOIN hub.achievement_link a ON a.device_id=d.id
+ LEFT JOIN hub.unlock u ON u.device_id=a.device_id
+ WHERE p.listed AND d.revoked IS NULL AND a.started IS NOT NULL
+ GROUP BY p.name,u.achievement;
 -- Keep only the most recent linked device's summary on the public profile.
 CREATE OR REPLACE VIEW hub.public_progress WITH (security_barrier=true) AS
  SELECT DISTINCT ON (p.id) p.name, d.platform, s.captured, s.snapshot
@@ -58,10 +79,13 @@ CREATE POLICY report_results ON hub.result USING
 DO $$
 BEGIN
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hub_reader' AND has_schema_privilege(oid,'hub','USAGE')) THEN
+   GRANT SELECT ON hub.public_achievements TO hub_reader;
    GRANT SELECT ON hub.public_progress,hub.listings,hub.public_members TO hub_reader;
  END IF;
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hub_reporter' AND has_schema_privilege(oid,'hub','USAGE')) THEN
    GRANT SELECT,INSERT,UPDATE,DELETE ON hub.progress TO hub_reporter;
+   GRANT SELECT,INSERT(device_id),UPDATE(started),DELETE ON hub.achievement_link TO hub_reporter;
+   GRANT INSERT(device_id,achievement) ON hub.unlock TO hub_reporter;
  END IF;
 END $$;
 COMMIT;

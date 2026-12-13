@@ -6,7 +6,8 @@ static struct {
     u32 mask;
     wchar_t error[180];
 } lobby;
-static const wchar_t *room_levels[]={L"Nacht der Untoten",L"Zombie Verr\u00fcckt",L"Shi No Numa",L"Der Riese"};
+static int window_lobby;
+static const wchar_t *room_levels[]={L"Nacht der Untoten",L"Zombie Verr\u00fcckt",L"Shi No Numa",L"Der Riese",L"One Window"};
 static int room_mode(void){
     return (int)SendDlgItemMessageW(lobby.window,RS_MODE,CB_GETCURSEL,0,0);
 }
@@ -14,7 +15,7 @@ static int room_mode(void){
 static void room_paint(HDC out){
     int page=lobby.page;
     night_scene(out,panel.side,520,panel.height);night_tally(out,30,23);
-    label(out,2,LITE,72,17,298,46,DT_LEFT,page==3?L"Public Rooms":page!=2?L"Co-op Rooms":
+    label(out,2,LITE,72,17,298,46,DT_LEFT,window_lobby?L"One Window":page==3?L"Public Rooms":page!=2?L"Co-op Rooms":
           !room.host?L"Co-op Room":!directory.publish?(lobby.was_public?L"Unlisted Room":L"Private Room"):room.count>=4?L"Room Full":
           directory.status==1?L"Public Room":directory.status<0?L"Not Listed":L"Listing Room\u2026");
     wchar_t info[64];
@@ -52,9 +53,9 @@ static void room_paint(HDC out){
         if(direct)label(out,0,ASH,184,514,136,39,DT_RIGHT,L"On this map");
     }else if(page==1){
         label(out,2,LITE,28,168,464,50,DT_CENTER,L"Joining room\u2026");
-        label(out,1,ASH,28,225,464,32,DT_CENTER,L"Checking room code");
+        label(out,1,ASH,28,225,464,32,DT_CENTER,window_lobby?L"Looking for a host on this network":L"Checking room code");
     }else{
-        if(!room.host)label(out,0,ASH,28,90,120,26,DT_LEFT,L"MAP");
+        if(!room.host||window_lobby)label(out,0,ASH,28,90,120,26,DT_LEFT,L"MAP");
         label(out,1,LITE,210,90,282,26,DT_RIGHT,room_levels[room.level]);
         for(int i=0;i<4;i++){
             int y=135+i*52;
@@ -64,7 +65,15 @@ static void room_paint(HDC out){
             if(set)label(out,0,ready?RGB(134,219,168):ASH,345,y,131,44,DT_RIGHT,
                           !i?L"HOST":ready?L"READY":L"WAITING");
         }
-        if(room.host){
+        if(window_lobby){
+            label(out,1,ORANGE,28,353,464,32,DT_LEFT,L"Local network   /   PC + Android");
+            label(out,0,LITE,28,393,464,27,DT_LEFT,room.host?
+                L"Open on this network. Friends select Join Co-op.":
+                L"The host will start the match when everyone is ready.");
+            label(out,0,ASH,28,428,464,27,DT_LEFT,room.host?
+                (room_can_start()?L"Everyone is ready.":L"Windows needs local network access to host."):
+                (room.ready?L"You are ready.":L"Select Ready to confirm."));
+        }else if(room.host){
             label(out,0,directory.publish?ORANGE:ASH,28,353,463,22,DT_LEFT,
                   directory.publish?(directory.status<0?L"DIRECTORY UNAVAILABLE \u00b7 RETRYING":
                   L"CODE SHARED WITH ALL PLAYERS ON THIS NETWORK"):L"ROOM CODE");
@@ -96,7 +105,7 @@ static void room_mode_ui(void){
     ShowWindow(rchild(RS_REFRESH),browse?SW_SHOW:SW_HIDE);
     ShowWindow(rchild(RS_CONNECT),browse?SW_SHOW:SW_HIDE);
     ShowWindow(rchild(RS_LIST),browse&&shown?SW_SHOW:SW_HIDE);
-    ShowWindow(rchild(RS_PUBLIC),host?SW_SHOW:SW_HIDE);
+    ShowWindow(rchild(RS_PUBLIC),host&&!window_lobby?SW_SHOW:SW_HIDE);
     SetWindowTextW(rchild(RS_PUBLIC),directory.publish?L"Unlist Room":L"List Room");
     InvalidateRect(rchild(RS_PUBLIC),NULL,FALSE);
     ShowWindow(rchild(RS_ONAME),show&&direct?SW_SHOW:SW_HIDE);
@@ -119,13 +128,18 @@ static void room_page(int page){
     room_mode_ui();
     if(page==2&&room.host)SetWindowTextW(rchild(RS_CODE),room.invite);
     else SetWindowTextW(rchild(RS_CODE),L"");
-    for(int id=RS_CODE;id<=RS_COPY;id++)ShowWindow(rchild(id),page==2&&room.host?SW_SHOW:SW_HIDE);
+    for(int id=RS_CODE;id<=RS_COPY;id++)ShowWindow(rchild(id),page==2&&room.host&&!window_lobby?SW_SHOW:SW_HIDE);
     ShowWindow(rchild(ROOM_ACTION),page==2?SW_SHOW:SW_HIDE);
     SetWindowTextW(rchild(RS_BACK),(!page||page==3)?L"Back":page==1?L"Cancel":L"Leave Room");
     room_refresh(1);
-    SetFocus(rchild(!page?RS_MODE:page==3?RS_REFRESH:page==1?RS_BACK:room.host?RS_COPY:ROOM_ACTION));
+    SetFocus(rchild(!page?RS_MODE:page==3?RS_REFRESH:page==1?RS_BACK:room.host?(window_lobby?RS_BACK:RS_COPY):ROOM_ACTION));
 }
 static void room_reset_page(void){
+    if(window_lobby){
+        if(room.error[0]){KillTimer(lobby.window,1);MessageBoxW(lobby.window,room.host?L"Could not open the room. Check the local network.":
+            L"No One Window room found. Start a host on the same network and try again.",L"One Window",MB_ICONINFORMATION);}
+        lobby.done=-1;return;
+    }
     lstrcpynW(lobby.error,room.error,180);
     room_clear();room_page(0);
 }
@@ -347,13 +361,19 @@ static int room_dialog(HWND owner){
     if(owner)EnableWindow(owner,FALSE);
     room_page(0);
     ShowWindow(p,SW_SHOW);SetForegroundWindow(p);SetFocus(mode);
+    if(window_lobby){
+        if(!*alias)lstrcpyW(alias,L"Player");
+        int host=window_lobby==MAP_HOST;
+        if(room_relay(alias,NULL,ROOM_PORT,ROOM_WINDOW,host?NULL:L""))room_page(host?2:1);
+        else room_reset_page();
+    }
     SendMessageW(rchild(RS_NAME),EM_SETSEL,0,-1);
     SetTimer(p,1,45,NULL);
     MSG msg;
     while(!lobby.done&&GetMessageW(&msg,NULL,0,0)>0){
         if(msg.message==WM_KEYDOWN&&shortcut_view((unsigned)msg.wParam)){
             if(!(msg.lParam&(1u<<30))){
-                if(msg.wParam==VK_F5)room_browser();
+                if(msg.wParam==VK_F5){if(!window_lobby)room_browser();}
                 else if((lobby.page!=1&&lobby.page!=2)||MessageBoxW(p,
                         L"Leave this LAN room and return to Settings?",L"Co-op Rooms",
                         MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES){

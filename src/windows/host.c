@@ -20,6 +20,7 @@ static void hub_start(void);
 static unsigned hub_snapshot(char name[32]);
 static void hub_welcome(const char *alias);
 static int preview,network_ready,network_match,playing;
+#include "custom_maps.inc"
 static int view_dirty=1;
 static u32 touch_when,touch_x,touch_y;
 static void tap_menu(u32 frame,u32 x,u32 y){
@@ -67,10 +68,15 @@ void start(unsigned char *memory,const char *file){
     if(!preview&&getenv("CODZ_NO_AIM"))no_assist=atoi(getenv("CODZ_NO_AIM"))!=0;
     if(!preview&&getenv("CODZ_SHOW_FPS"))show_fps=atoi(getenv("CODZ_SHOW_FPS"))!=0;
     if(preview&&!launcher_start())exit(0);
-    if(preview&&!desktop_rooms)hub_start();
+    if(!preview&&getenv("CODZ_CUSTOM_MAP")){
+        for(unsigned i=0;i<CUSTOM_COUNT;i++)
+            if(!strcmp(getenv("CODZ_CUSTOM_MAP"),custom_catalog[i].id))custom_map=custom_catalog+i;
+        if(!custom_map)custom_fail("Unknown custom map.");
+    }
+    if(preview&&!desktop_rooms&&!custom_map)hub_start();
     display_init();
     if(!preview&&getenv("CODZ_TEST_ROOM"))room_trial();
-    if(!preview&&getenv("CODZ_ONLINE")&&getenv("CODZ_TEST_ONLINE")&&!getenv("CODZ_LOOP")){
+    if(!preview&&!custom_map&&getenv("CODZ_ONLINE")&&getenv("CODZ_TEST_ONLINE")&&!getenv("CODZ_LOOP")){
         int act=atoi(getenv("CODZ_TEST_ONLINE"));
         const char *map=getenv("CODZ_TEST_MAP"),*players=getenv("CODZ_TEST_COUNT");
         wchar_t target[64]={0};
@@ -79,7 +85,7 @@ void start(unsigned char *memory,const char *file){
     }
     if(!preview&&getenv("CODZ_TEST_BROWSER")&&online_run.action==ON_QUICK){online_stop("browser");public_open(GetTickCount64());}
     if(getenv("CODZ_60"))rate=60;
-    network_ready=preview||room.active||getenv("CODZ_ONLINE")||getenv("CODZ_LOOP");
+    network_ready=room.active||(!custom_map&&(preview||getenv("CODZ_ONLINE")||getenv("CODZ_LOOP")));
     if(getenv("CODZ_FPS"))rate=atoi(getenv("CODZ_FPS"));
     if(getenv("CODZ_FOV"))fov=atoi(getenv("CODZ_FOV"));
     if(rate_index(rate)<0)rate=90;
@@ -151,7 +157,7 @@ static void input(void){
     last=frames;buttons&=1;
     // Dismiss only the splash screen. The game owns navigation from here.
     if((!desktop_rooms||desktop_rooms->operation==ACCOUNT_EDIT)&&frames==120&&!touch_when&&!touch_count)tap_menu(frames,game_width/2,216);
-    if(!preview&&getenv("CODZ_CLICKS")){
+    if(!preview&&!custom_map&&getenv("CODZ_CLICKS")){
         const char *seq=getenv("CODZ_CLICKS");unsigned f,x,y;
         while(seq&&sscanf(seq,"%u,%u,%u",&f,&x,&y)==3){
             if(frames==f)tap_menu(f,x,y);

@@ -11,7 +11,7 @@ TOOLS = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
 CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-VERSION = '0.3.11'
+VERSION = '0.3.13'
 PLAYER = 'Player-' + VERSION + '-airfield.exe'
 SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
 SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
@@ -82,6 +82,8 @@ CPython 3.12.10, Capstone 5.0.6 and LLVM 23.1.4 are bundled for offline compilat
         for name in ['Setup.cs','Community.cs','Updates.cs']:archive.write(HERE/name,'source/'+name)
         archive.write(SRC.parent/'hub/events.h','source/hub/events.h')
         archive.write(SRC.parent/'hub/reporter.h','source/hub/reporter.h')
+        archive.write(SRC.parent/'coop/challenge_lan.h','source/coop/challenge_lan.h')
+        archive.write(SRC.parent/'coop/one_window.h','source/coop/one_window.h')
         archive.write(SRC.parent/'coop/interpolation.h','source/coop/interpolation.h')
         for name in ['LICENSE.txt','NOTICE.txt']:archive.write(OUT/('WebView2-'+name),'webview2/'+name)
 

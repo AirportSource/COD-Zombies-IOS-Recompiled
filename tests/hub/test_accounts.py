@@ -23,7 +23,13 @@ source+=r'''
         File.WriteAllText(Path.Combine(Root,"community-guests.opt"),"enabled");
         Check(!MigrateAccount(two)&&AccountKey(two)==null);
         Check(MigrateAccount(one)&&AccountKey(one)==token);
-        Check(Regular(AccountBase(one)+".guests"));
+        Check(Regular(AccountBase(one)+".guests")&&!Regular(AccountBase(one)+".solo"));
+        SaveAccount(one,token,true,true,true);
+        Check(Regular(AccountBase(one)+".achievements")&&!Regular(AccountBase(two)+".achievements"));
+        Check(Regular(AccountBase(one)+".solo")&&!Regular(AccountBase(two)+".solo"));
+        SaveAccount(one,token,true,false);
+        Check(!Regular(AccountBase(one)+".achievements"));
+        Check(!Regular(AccountBase(one)+".solo")&&Regular(AccountBase(one)+".guests"));
         Check(!Regular(Path.Combine(Root,"community.dat")));
         dynamic alt=HubRequest("enroll",new {name=two,consent=true,platform="windows",listed=false},null);
         SaveAccount(two,(string)alt["token"],false);

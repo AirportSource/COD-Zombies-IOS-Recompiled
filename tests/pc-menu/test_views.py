@@ -19,6 +19,7 @@ code=r'''
 #include <assert.h>
 typedef unsigned u32;
 typedef struct {int map;char name[34];} PublicRoom;
+static int custom_map;
 static int network_match,playing,live_options,quit,paused,browsing_match,back_request,reason;
 static int last_x,last_y;static int frame_id=400,connected,profile_generation=1,loaded_profile_version=1;
 static int phase,page,enabled,request_type,requests,apply,ui,trigger,events,picked,launcher,confirmation,show,failed,last_status,answers;
@@ -31,7 +32,7 @@ static struct {int active;} room;
 static struct {HWND window,list; int done;} panel;
 static struct {HWND window;int done,page;} lobby;
 enum {PUB_IDLE=5,PUB_DIRECT,PUB_HANDOFF,BROWSE_MAIN=1,BROWSE_COOP=5,BROWSE_MAP=7};
-enum {APPLY=100,SHOWFPS,NOAIM,PING_BTN,SERVER_BROWSER,PROFILE_BTN,ROOMS,COMMUNITY_BTN,UPDATES_BTN};
+enum {APPLY=100,SHOWFPS,NOAIM,PING_BTN,SERVER_BROWSER,PROFILE_BTN,ROOMS,COMMUNITY_BTN,UPDATES_BTN,LEAVE_MAP};
 static void directory_stop(void){dir_stops++;}
 static int capture_msg(HWND win,const wchar_t *txt,const wchar_t *title,unsigned flags){
     if(flags&MB_YESNO){answers++;assert(flags&MB_DEFBUTTON2);return confirmation;}
@@ -162,6 +163,11 @@ int main(void){
         assert(enabled&&!browsing_match&&pending_view==VIEW_SETTINGS&&!quit&&!swaps);
     }
     puts("F1, F2, F5, repeat keys, refresh and back across six states passed");
+    clear();custom_map=1;
+    assert(shortcut_view(VK_F5)==VIEW_NONE&&shortcut_view(VK_F1)==VIEW_SETTINGS);
+    MSG offline={.message=WM_KEYDOWN,.wParam=VK_F5};
+    assert(!live_options_message(&offline)&&pending_view==VIEW_NONE&&!quit&&!panel.done);
+    custom_map=0;
     clear();phase=3;assert(!modal_solo());
     for(int view=VIEW_SETTINGS;view<=VIEW_ROOMS;view++){
         clear();desktop_rooms=&box;public_window=(HWND)1;
@@ -255,7 +261,7 @@ int main(void){
 assert 'should_restart' not in sec('pc','case WM_KEYDOWN:', 'case WM_KEYUP:')
 assert 'quit=1' not in sec('pc','case WM_KEYDOWN:', 'if(key==VK_F10)')
 assert 'if(!entry)choice(L"Host / Join"' in src('panel')
-assert 'if(msg.wParam==VK_F5)room_browser();' in src('room_ui')
+assert 'if(msg.wParam==VK_F5){if(!window_lobby)room_browser();}' in src('room_ui')
 assert 'SERVER_BROWSER' in src('panel')
 assert 'if(!allow_session_switch(id==RS_CREATE))' in src('room_ui')
 assert all(x not in code for x in ['CreateProcessW(', 'fopen(', 'LoadLibrary', 'socket(', 'CreateWindow'])

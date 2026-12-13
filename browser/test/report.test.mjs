@@ -81,7 +81,22 @@ export async function lifecycle(owner,reader,writer){
  await sweep(writer);
  await assert.rejects(report({...play,session:lost}),{status:409});
  const solo={session:randomUUID(),mode:'solo',capacity:1,players:1,state:'playing',round:1};
- await report(solo);await report({...solo,seq:2,state:'finished',round:4});
+ const soloRank=async(sort,map='2')=>(await directoryPage(reader,'postgres','/api/leaderboard',{sort,mode:'solo',map})).items;
+ await report({...solo,stats:{kills:0,headshots:0,score:500}});
+ assert.deepEqual(await soloRank('round'),[]);
+ const done={...solo,seq:2,state:'finished',round:4,stats:{kills:11,headshots:3,score:1470}};
+ await report(done);await report(done);
+ for(const [sort,value] of Object.entries({round:4,kills:11,headshots:3,score:1470,count:1})){
+   const stats=await soloRank(sort);
+   assert.equal(stats.length,1);
+   assert.equal(stats[0].name,'RouteHost');
+   assert.equal(stats[0][sort],value);
+ }
+ assert.deepEqual(await soloRank('score','1'),[]);
+ assert.deepEqual(await soloRank('revives'),[]);
+ const quit={...solo,session:randomUUID()};
+ await report(quit);await report({...quit,seq:2,state:'abandoned',round:9});
+ assert.equal((await soloRank('round'))[0].round,4);
  assert.equal((await board()).records.length,2);
  for(let i=0;i<25;i++){
    const session=randomUUID();
@@ -213,4 +228,50 @@ if(!process.env.HUB_INTEGRATION) test('Separate game accounts, consent, transfer
 if(!process.env.HUB_INTEGRATION) test('Authenticated lifecycle, device isolation, idempotency, privacy, expiry, opt-in and reporting',async()=>{
  const db=await connect('local','write',{});
  try{await lifecycle(db,db,db)}finally{await db.close()}
+});
+
+export async function achievementChecks(owner,reader,writer){
+ const name='AchievementRunner';
+ const call=(what,b,token)=>submit(writer,'/api/'+what,b,token?'Bearer '+token:'');
+ const profile=async()=> (await directoryPage(reader,'postgres','/api/player',{player:name})).achievements;
+ const a=(await call('enroll',{name,platform:'windows',listed:true,consent:true})).token;
+ const b=(await call('enroll',{name,platform:'arm64',code:(await call('transfer',{},a)).code,consent:true})).token;
+ const enable=(t,achievements=true)=>call('profile',{listed:true,achievements},t);
+ const send=(ids,t=a)=>call('achievements',{ids},t);
+ assert.equal(await profile(),null);
+ await assert.rejects(call('achievements',{ids:[]}),{status:401});
+ await assert.rejects(send([]),{status:403});
+ await enable(a);assert.equal(await profile(),null);
+ for(const ids of [[0],[17],[67],[109],[1.2],['3'],[1,1],Array(107).fill(1),null])
+   await assert.rejects(send(ids),{status:400});
+ await assert.rejects(call('achievements',{ids:[3],name,seen:'2000-01-01'},a),{status:400});
+ const old=[29,24,48,8,21,9,11,80,25,68,22,72,76,18,81,77,70,23,15];
+ await send(old);await send([...old].reverse());
+ const first=await profile(),done=first.entries.filter(x=>x.seen);
+ assert.equal(first.entries.length,106);
+ assert.equal(first.entries.reduce((s,x)=>s+x.points,0),105050);
+ assert.equal(done.length,19);assert.equal(done.reduce((s,x)=>s+x.points,0),17900);
+ assert.ok(done.every(x=>x.imported));assert.equal(first.minutes,null);
+ await assert.rejects(send([1],b),{status:403});
+ await enable(b);await send([1,8,9],b);
+ assert.equal((await profile()).entries.filter(x=>x.seen).length,20);
+ await call('profile',{listed:false},a);
+ await assert.rejects(profile(),{status:404});
+ await enable(b,false);assert.deepEqual(await profile(),first);
+ await enable(a,false);assert.equal(await profile(),null);
+ await assert.rejects(send(old),{status:403});
+ await enable(a);await send([]);assert.equal((await profile()).entries.filter(x=>x.seen).length,0);
+ await owner.query("UPDATE hub.achievement_link SET started=now()-interval '2 days' WHERE device_id IN (SELECT d.id FROM hub.device d JOIN hub.player p ON p.id=d.player_id WHERE p.name=$1)",[name]);
+ await send(first.entries.map(x=>x.id));const full=await profile();
+ assert.ok(full.finished);assert.equal(full.minutes,2880);
+ await send([]);assert.deepEqual(await profile(),full);
+ await enable(b);await send(first.entries.map(x=>x.id),b);
+ await call('unlink',{},a);
+ const imported=await profile();assert.ok(imported.finished);assert.equal(imported.minutes,null);
+ await call('unlink',{},b);assert.equal(await profile(),null);
+ await erase(owner,name);
+}
+if(!process.env.HUB_INTEGRATION)test('Achievement import, timestamps, merging, consent and erasure',async()=>{
+ const db=await connect('local','write',{});
+ try{await achievementChecks(db,db,db)}finally{await db.close()}
 });

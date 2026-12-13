@@ -23,10 +23,12 @@ partial class Setup {
         var a=ProtectPath(AccountBase(name)+".dat",null).Split('\n');
         return a.Length==3&&a[0]==HubSite&&a[2]==name&&Regex.IsMatch(a[1],@"\A[\w-]{43}\z")?a[1]:null;
     }
-    static void SaveAccount(string name,string key,bool share){
+    static void SaveAccount(string name,string key,bool share,bool solo=false,bool achievements=false){
         if(!Regex.IsMatch(key,@"\A[A-Za-z0-9_-]{43}\z"))throw new InvalidDataException();
         string path=AccountBase(name);
         if(share)Atomic(path+".guests",new byte[]{1});else File.Delete(path+".guests");
+        if(solo)Atomic(path+".solo",new byte[]{1});else File.Delete(path+".solo");
+        if(achievements)Atomic(path+".achievements",new byte[]{1});else File.Delete(path+".achievements");
         ProtectPath(path+".dat",HubSite+"\n"+key+"\n"+name);
         File.Delete(path+".skip");
     }
@@ -105,14 +107,15 @@ partial class Setup {
         try{if(MigrateAccount(name)&&automatic)return;}catch(WebException){/* Offer a retry without replacing the legacy link. */}
         string key=AccountKey(name);
         bool linked=key!=null;
-        using(var f=ServiceForm("Hub account   /   "+name,558,485)){
+        using(var f=ServiceForm("Hub account   /   "+name,558,linked?590:526)){
             var box=Options(f,"Online profile   /   "+name+"\n\n"+
                 (linked?"This Online account has its own Hub history. You can also use it on another device.":
                 "Optional. Create a Hub profile for this Online account or enter a code from your other device. Public co-op hosts share room details and their own stats. No game password is sent."));
             var guests=new CheckBox{Text="Share my results as a public co-op guest",AutoSize=true,Checked=Regular(path+".guests")};
             var status=new Label{AutoSize=true,MaximumSize=new Size(490,0),Margin=new Padding(4,10,4,8)};
-            var listed=new CheckBox{Text="Show my name and history in the public directory",AutoSize=true};
-            box.Controls.Add(listed);box.Controls.Add(guests);
+            var listed=new CheckBox{Text="Show my profile and scores in public leaderboards",AutoSize=true};
+            var solo=new CheckBox{Text="Share live solo games and scores with the Hub",AutoSize=true,Checked=linked&&Regular(path+".solo")};
+            box.Controls.Add(listed);box.Controls.Add(guests);box.Controls.Add(solo);
             var action=new FlowLayoutPanel{AutoSize=true,MaximumSize=new Size(500,0)};
             if(!linked){
                 box.Controls.Add(new Label{AutoSize=true,Text="HUB- code only. Leave blank to register. Never enter a password.",Margin=new Padding(3,12,3,4)});
@@ -120,7 +123,7 @@ partial class Setup {
                 code.TextChanged+=(s,e)=>{listed.Enabled=code.Text.Trim()=="";status.Text=listed.Enabled?"":"Your existing profile visibility will be preserved.";};
                 box.Controls.Add(action);
                 ServiceButton(action,"Agree and connect",async (s,e)=>{
-                    bool share=guests.Checked,expose=listed.Checked,create=code.Text.Length==0;
+                    bool share=guests.Checked,expose=listed.Checked,single=solo.Checked,create=code.Text.Length==0;
                     string proof=create?null:TransferProof(code.Text);
                     code.Clear();
                     if(!create&&proof==null){
@@ -136,7 +139,7 @@ partial class Setup {
                             if((string)data["name"]!=name)throw new InvalidDataException();
                             return (string)data["token"];
                         });
-                        SaveAccount(name,token,share);
+                        SaveAccount(name,token,share,single);
                         if(!f.IsDisposed){code.Clear();MessageBox.Show(f,"Connected as "+name+". Sharing starts automatically for public co-op.","Community Hub");f.Close();}
                     }catch(Exception ex){
                         var err=ex as WebException;
@@ -148,20 +151,27 @@ partial class Setup {
                 });
                 ServiceButton(action,"Keep this account offline",(s,e)=>{Atomic(path+".skip",new byte[]{1});f.Close();});
             }else{
+                var awards=new CheckBox{Text="Import and sync achievements from this save",Enabled=false,AutoSize=true};
+                box.Controls.Add(awards);
+                box.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(490,0),ForeColor=Color.Silver,
+                    Text="Only enable this if the local save belongs to "+name+". A shared save may include other players’ unlocks. Listed profiles show them publicly. Turn off and save to remove this device’s contribution."});
                 box.Controls.Add(action);action.Enabled=listed.Enabled=false;
                 f.Shown+=async(s,e)=>{
                     try{
                         dynamic info=await Task.Run(()=>HubRequest("me",new {},key));
                         if(f.IsDisposed)return;
                         if((string)info["name"]!=name)throw new InvalidDataException();
+                        awards.Enabled=info.ContainsKey("achievements");
+                        awards.Checked=awards.Enabled&&(bool)info["achievements"];
                         listed.Checked=(bool)info["listed"];listed.Enabled=action.Enabled=true;
                     }catch{if(!f.IsDisposed)status.Text="Could not check the account. Reopen after connecting to Online.";}
                 };
                 ServiceButton(action,"Save settings",async (s,e)=>{
-                    bool share=guests.Checked,expose=listed.Checked;
+                    bool share=guests.Checked,expose=listed.Checked,single=solo.Checked,track=awards.Checked;
                     action.Enabled=false;
-                    try{await Task.Run(()=>HubRequest("profile",new {listed=expose},key));
-                        SaveAccount(name,key,share);if(!f.IsDisposed)status.Text="Settings saved for "+name+".";}
+                    object options=awards.Enabled?(object)new {listed=expose,achievements=track}:new {listed=expose};
+                    try{await Task.Run(()=>HubRequest("profile",options,key));
+                        SaveAccount(name,key,share,single,track);if(!f.IsDisposed)status.Text="Settings saved for "+name+".";}
                     catch{if(!f.IsDisposed)status.Text="Could not save settings.";}
                     finally{if(!f.IsDisposed)action.Enabled=true;}
                 });
@@ -192,7 +202,7 @@ partial class Setup {
                     if(MessageBox.Show(f,"Keep your history but stop sharing on this PC for "+name+"?","Unlink",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
                     action.Enabled=false;
                     try{await Task.Run(()=>HubRequest("unlink",new {},key));
-                        Atomic(path+".skip",new byte[]{1});File.Delete(path+".dat");File.Delete(path+".guests");if(!f.IsDisposed)f.Close();}
+                        Atomic(path+".skip",new byte[]{1});File.Delete(path+".dat");File.Delete(path+".guests");File.Delete(path+".solo");File.Delete(path+".achievements");if(!f.IsDisposed)f.Close();}
                     catch{if(!f.IsDisposed){action.Enabled=true;status.Text="Could not unlink. Check your connection.";}}
                 });
             }

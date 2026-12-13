@@ -13,7 +13,7 @@ import org.json.JSONObject;
 /** The active Online profile selects its own private, no-backup Hub credential. */
 final class HubReporter {
     private static native String identity();
-    private static native String poll(int epoch,boolean enabled,boolean guests,String session);
+    private static native String poll(int epoch,boolean enabled,boolean guests,boolean solo,boolean achievements,String session);
     private static native void reply(int epoch,int status,String body);
     private static final class Rejected extends IOException {
         final int status;
@@ -28,7 +28,7 @@ final class HubReporter {
     private String secret="";
     private int epoch;
     private long retryAt;
-    private volatile boolean guests,linked,listed;
+    private volatile boolean guests,linked,listed,solo,achievements,supportsAchievements;
     HubReporter(Activity activity){
         owner=activity;report=activity instanceof NativeGameActivity;
         root=activity.getNoBackupFilesDir();
@@ -46,8 +46,8 @@ final class HubReporter {
     private void select(String id)throws Exception{
         int split=id.indexOf(':');
         epoch=Integer.parseInt(id.substring(0,split));retryAt=0;
-        poll(epoch,false,false,"");
-        linked=guests=listed=false;secret="";name="";snapshot=id;
+        poll(epoch,false,false,false,false,"");
+        linked=guests=listed=solo=achievements=supportsAchievements=false;secret="";name="";snapshot=id;
         status="Sign in to Online in the game first";
         String alias=id.substring(split+1);
         if(!alias.matches("[A-Za-z0-9_-]{2,30}"))return;
@@ -65,18 +65,20 @@ final class HubReporter {
                 if(migrate){
                     JSONObject me=post(CommunityPanel.SITE,"/api/me",new JSONObject(),key);
                     if(name.equals(me.getString("name"))&&current(id)){
-                        save(key,obj.optBoolean("guests",false),me.getBoolean("listed"));
+                        save(key,obj.optBoolean("guests",false),me.getBoolean("listed"),false);
                         legacy.delete();return;
                     }
                 }else if(name.equals(obj.getString("name"))){
-                    secret=key;guests=obj.optBoolean("guests",false);listed=obj.optBoolean("listed",false);
+                    secret=key;guests=obj.optBoolean("guests",false);solo=obj.optBoolean("solo",false);listed=obj.optBoolean("listed",false);
                     status="Checking link...";
                     try{
                         JSONObject info=post(CommunityPanel.SITE,"/api/me",new JSONObject(),key);
                         if(!name.equals(info.getString("name")))throw new SecurityException();
+                        supportsAchievements=info.has("achievements");
+                        achievements=info.optBoolean("achievements",false);
                         listed=info.getBoolean("listed");linked=true;status="Connected";
                     }catch(SecurityException denied){
-                        linked=false;secret="";poll(epoch,false,false,"");file.delete();status="Reconnect this account";
+                        linked=false;secret="";poll(epoch,false,false,false,false,"");file.delete();status="Reconnect this account";
                     }catch(Exception offline){secret="";status="Link check unavailable. Retrying...";retryAt=android.os.SystemClock.elapsedRealtime()+15000;return;}
                     if(linked)return;
                 }
@@ -116,12 +118,15 @@ final class HubReporter {
             try(InputStream in=conn.getInputStream()){return read(in);}
         }finally{conn.disconnect();}
     }
+    boolean sharesAchievements(){return linked&&achievements;}
+    boolean supportsAchievements(){return supportsAchievements;}
+    boolean soloSharing(){return linked&&solo;}
     boolean guestSharing(){return guests;}
-    private void save(String key,boolean share,boolean expose)throws Exception{
+    private void save(String key,boolean share,boolean expose,boolean single)throws Exception{
         if(!key.matches("[A-Za-z0-9_-]{43}"))throw new IOException();
         HubVault.write(file,new JSONObject().put("origin",CommunityPanel.SITE).put("key",key)
-                .put("name",name).put("guests",share).put("listed",expose));
-        skip.delete();secret=key;guests=share;listed=expose;status="Connected";linked=true;
+                .put("name",name).put("guests",share).put("solo",single).put("listed",expose));
+        skip.delete();secret=key;guests=share;solo=single;listed=expose;status="Connected";linked=true;
     }
     void decline(String id){
         worker.execute(()->{
@@ -130,12 +135,17 @@ final class HubReporter {
             catch(IOException e){message("Could not save this preference");}
         });
     }
-    void settings(String id,boolean share,boolean expose){
+    void settings(String id,boolean share,boolean expose,boolean single,boolean track){
         worker.execute(()->{
             if(!current(id)||!linked)return;
             try{
-                if(expose!=listed)post(CommunityPanel.SITE,"/api/profile",new JSONObject().put("listed",expose),secret);
-                save(secret,share,expose);message("Settings saved for "+name);
+                if(expose!=listed||track!=achievements){
+                    JSONObject prefs=new JSONObject().put("listed",expose);
+                    if(supportsAchievements)prefs.put("achievements",track);
+                    post(CommunityPanel.SITE,"/api/profile",prefs,secret);
+                    achievements=supportsAchievements&&track;
+                }
+                save(secret,share,expose,single);message("Settings saved for "+name);
             }catch(Exception e){message("Could not update sharing");}
         });
     }
@@ -153,7 +163,7 @@ final class HubReporter {
             }catch(Exception e){message("Could not create a transfer code");}
         });
     }
-    void pair(String id,String proof,boolean expose,boolean share){
+    void pair(String id,String proof,boolean expose,boolean share,boolean single){
         if(proof!=null&&!proof.matches("[a-f0-9]{64}"))return;
         worker.execute(()->{
             if(!current(id)||linked)return;
@@ -165,7 +175,8 @@ final class HubReporter {
                 if(proof==null)data.put("listed",expose);else data.put("proof",proof);
                 JSONObject reply=post(CommunityPanel.SITE,"/api/enroll",data,"");
                 if(!name.equals(reply.getString("name")))throw new IOException();
-                save(reply.getString("token"),share,reply.getBoolean("listed"));
+                save(reply.getString("token"),share,reply.getBoolean("listed"),single);
+                retryAt=android.os.SystemClock.elapsedRealtime()+1;
                 message("Connected as "+name);
             }catch(Rejected e){
                 message(e.status==409?"Profile already exists. Use a transfer code from your linked device.":"Could not connect. Check the code or try later.");
@@ -188,8 +199,8 @@ final class HubReporter {
             try{
                 try{post(CommunityPanel.SITE,"/api/unlink",new JSONObject(),secret);}
                 catch(SecurityException expired){/* already revoked */}
-                poll(epoch,false,false,"");skip.createNewFile();
-                secret="";linked=guests=listed=false;
+                poll(epoch,false,false,false,false,"");skip.createNewFile();
+                secret="";linked=guests=listed=solo=achievements=supportsAchievements=false;
                 if(!file.delete()&&file.exists())throw new IOException();
                 message("Unlinked "+name+" on this device");
             }catch(Exception e){message("Could not unlink. Check your connection.");}
@@ -201,7 +212,7 @@ final class HubReporter {
             if(latest==null)return;
             if(!latest.equals(snapshot)||(retryAt>0&&android.os.SystemClock.elapsedRealtime()>=retryAt))select(latest);
             if(!linked||!current(latest))return;
-            String job=poll(epoch,true,guests,UUID.randomUUID().toString());
+            String job=poll(epoch,true,guests,solo,achievements,UUID.randomUUID().toString());
             if(job==null)return;
             int split=job.indexOf('\n');
             String path=job.substring(0,split);
@@ -226,7 +237,7 @@ final class HubReporter {
             }
             status="Report delayed. Check your connection.";
         }catch(SecurityException e){
-            secret="";guests=linked=listed=false;file.delete();poll(epoch,false,false,"");
+            secret="";guests=linked=listed=solo=achievements=supportsAchievements=false;file.delete();poll(epoch,false,false,false,false,"");
             message("Hub session expired. Reconnect this account.");
         }catch(Exception e){status="Update failed. Check your connection.";}
     }

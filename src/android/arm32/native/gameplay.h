@@ -37,14 +37,16 @@ static void local_steps(const SoloMotion *local,unsigned dt){
 
 /* iOS 1.5.0. At small time steps a walker can keep correcting against
  * the same wall while the path follower still requests a forward step.
- * Use the game's temporary steering target, never position, health, or
- * bleed-out. In co-op only the local owner of the host slot may request
- * a detour. The normal anti-flock event applies it on every peer. */
+ * Co-op keeps its original host-only fixed-barrier steering event.
+ * Solo can also re-approach an exhausted path or detour on a distant
+ * chase. The engine owns transforms, collision, damage and wave counts. */
 typedef struct {int x,y,z;} WalkPoint;
 typedef struct {
     u32 entity,id,ai,target,seen,timer;
     WalkPoint goal,anchor,previous,retry;
     unsigned age,intent,changes,attempts;
+    WalkPoint stall;
+    unsigned stalled,approaches,mode,gap;
 } WalkWatch;
 
 static WalkPoint walk_point(u32 transform){
@@ -74,7 +76,7 @@ static void walk_detour(u32 e,u32 ai,WalkPoint pt,int coop){
     }
 }
 
-static void walker_recovery(u32 player,unsigned dt){
+static void walker_recovery(u32 player,unsigned dt,int online){
     static WalkWatch slots[48];
     static u32 epoch,lastPlayer,lastWorld;
     static unsigned elapsed;
@@ -93,6 +95,8 @@ static void walker_recovery(u32 player,unsigned dt){
        rd(rd(0xa1a54c)+8)!=me||(net&&rd(net)!=0x2b27e0)||count>4)return;
     if(world!=lastWorld){lastWorld=world;memset(slots,0,sizeof slots);}
     WalkPoint players[4];
+    int solo=!online&&!count&&!room.active&&rd(rd(0xa1a54c))==0x2a6a68;
+    if(!count&&!solo)return;
     if(count){
         u32 peers=rd(net+0x104);
         if(count<2||!layout_ptr(peers,count*4))return;
@@ -121,20 +125,33 @@ static void walker_recovery(u32 player,unsigned dt){
         u32 e=actors[j],ai=rd(e+0x90),id=rd(e+4),target=rd(ai+28);
         u32 hp=rd(e+0x68),col=rd(e+0x30),nav=rd(e+0x5c),motion=rd(e+0x4c);
         u32 board=rd(target+0x6c),root=rd(target+28),timer=rd(ai+64);
-        /* Positive allow-list. Exclude pursuit, crawlers, hits, attacks,
-         * spawn idles, climbing and nonstandard actors. */
+        /* Attacking and vaulting are legitimate stationary states. Only
+         * track intact walkers, never a damaged actor or a crawler. */
+        int chase=solo&&target==me&&rd(target+0x98)==player;
+        unsigned action=rd(ai+36)&65535;
         if(!id||rd(ai+24)!=e||!layout_ptr(ai,140)||(rd(e+16)&~0x20u)!=0xa1ccd7||
            rd(hp)!=0x2b4b4c||!rd(hp+20)||rd(hp+20)!=rd(hp+24)||
            rd(col)!=0x2a3490||rd(nav)!=0x2a8f1c||rd(nav+28)!=e||!(rd(nav+88)&255)||
            rd(motion)!=0x2b49b4||rd(motion+84)||rd(ai+52)<1||rd(ai+52)>8||
-           !(rd(ai+120)&255)||(rd(ai+36)&65535)||!timer||timer>30000||
-           rd(target)!=0x2b46dc||rd(root)!=0x2a2954||rd(board)!=0x2a24a0||
-           rd(board+20)!=target||rd(target+0x98))continue;
+           !(rd(ai+120)&255)||(action&&(!solo||action!=0x100))||!timer||timer>30000||
+           rd(target)!=0x2b46dc||rd(root)!=0x2a2954||
+           (!chase&&(rd(board)!=0x2a24a0||rd(board+20)!=target||rd(target+0x98))))continue;
+        if(solo&&(rd(col+36)!=0x16000||rd(motion+20)!=e||rd(hp+60)!=e))continue;
         WalkPoint here=positions[j],goal=walk_point(root);
         WalkPoint contact={(int)rd(col+40),(int)rd(col+44),(int)rd(col+48)};
         if(!walk_close(here,contact,40,40)||!walk_close(here,(WalkPoint){0},1000000,1000000)||
            !walk_close(goal,(WalkPoint){0},1000000,1000000))continue;
-        if(walk_close(here,goal,900,1000000)||!rd(nav+48))continue;
+        int nearBoard=!chase&&walk_close(here,goal,900,1000000);
+        /* motion state 2 with an exhausted route, while the native stall
+         * clock still ticks. State 0 includes scripted spawn waits. */
+        int approach=solo&&nearBoard&&walk_close(here,goal,540,360)&&
+            !rd(nav+48)&&!rd(motion+28)&&rd(motion+32)==2;
+        /* Replanning temporarily empties the route about once a second.
+         * Count a short gap toward observation only, never as intent. */
+        int planning=solo&&!nearBoard&&!rd(nav+48)&&!rd(motion+28)&&rd(motion+32)==2;
+        if(!approach&&!planning&&(nearBoard||!rd(nav+48)))continue;
+        if(chase&&(rd(motion+32)!=2||walk_close(here,goal,2400,1000000)))continue;
+        unsigned mode=approach?1:chase?2:0;
         unsigned blocked=0;
         for(unsigned i=0;i<(count?count:1);i++)blocked|=walk_close(here,players[i],1550,1300);
         for(unsigned i=0;i<total;i++)if(i!=j)blocked|=walk_close(here,positions[i],420,480);
@@ -145,20 +162,57 @@ static void walker_recovery(u32 player,unsigned dt){
             if(!slots[i].entity||epoch-slots[i].seen>1)s=&slots[i];
         }
         if(!s)continue;
-        if(s->entity!=e||s->id!=id||s->ai!=ai||s->target!=target||
-           !walk_close(goal,s->goal,0,0)||!walk_close(here,s->retry,650,300)){
-            *s=(WalkWatch){.entity=e,.id=id,.ai=ai,.target=target,.goal=goal,.retry=here};
+        if(s->entity!=e||s->id!=id||s->ai!=ai||s->target!=target||s->mode!=mode||
+           (solo&&epoch-s->seen!=1)||
+           !walk_close(goal,s->goal,chase?240:0,chase?100:0)||!walk_close(here,s->retry,650,300)){
+            *s=(WalkWatch){.entity=e,.id=id,.ai=ai,.target=target,.goal=goal,.retry=here,.mode=mode,.stall=here};
+        }
+        int pursuing=rd(motion+28)==1&&(rd(motion+72)||rd(motion+80));
+        s->gap=planning?s->gap+ms:0;
+        /* Require continuous independent evidence. A crowd, a pause, an
+         * interaction, a different target or real movement breaks proof. */
+        if(!solo||epoch-s->seen!=1||!s->timer||timer>=s->timer||
+           !walk_close(here,s->stall,78,52)||(!approach&&!pursuing&&!planning)||s->gap>250){
+            s->stalled=0;s->stall=here;s->approaches=0;
+        }else{
+            s->stalled+=ms;
         }
         if(epoch-s->seen!=1||!s->timer||timer>=s->timer||
-           !walk_close(here,s->anchor,44,36)||(rd(ai+120)&0xff00)){
+           s->gap>250||!walk_close(here,s->anchor,44,36)||(rd(ai+120)&0xff00)){
             s->age=s->intent=s->changes=0;s->anchor=here;
         }else{
             s->age+=ms;
-            if(rd(motion+28)==1&&(rd(motion+72)||rd(motion+80)))s->intent+=ms;
+            if(pursuing)s->intent+=ms;
             if(!walk_close(here,s->previous,0,40))s->changes++;
         }
         s->seen=epoch;s->timer=timer;s->previous=here;
+        if(planning)continue;
+        /* Even a failed detour can restart the clock. Keep its attempt
+         * count at the same obstruction, then require another full stall
+         * before letting the engine expire the final solo walker. */
+        unsigned tried=approach?s->approaches:s->attempts;
+        if(solo&&total==1&&(pursuing||approach)&&tried>=2&&s->stalled>=12000&&timer<=18000&&
+           timer>1000&&!(rd(ai+120)&0xff00)&&!rd(ai+60)&&
+           !walk_close(here,players[0],2400,1000000)){
+            word(ai+64)=1;
+            s->approaches=s->attempts=0;
+            continue;
+        }
+        if(approach){
+            /* The normal barrier approach offsets the goal by the actor
+             * radius. At small time steps that point may be unreachable.
+             * Request the alternate approach for one bounded interval.
+             * Leave the attack flag, path nodes and actual target alone. */
+            if(!action&&!rd(ai+60)&&s->approaches<2&&s->age>=3000&&
+               s->stalled>=3000&&timer<=27000&&timer>=3000){
+                ACCESS(uint8_t,ai+37)=1;
+                word(ai+60)=1350;
+                s->approaches++;s->age=0;
+            }
+            continue;
+        }
         if(s->attempts>=2||timer>28000||timer<3000||s->age<2200||
+           (chase&&(s->stalled<3400||s->age<3400))||
            s->intent<1500||(s->changes<3&&s->intent<4200))continue;
         int dx=goal.x-here.x,dz=goal.z-here.z;
         int side=s->attempts?-1050:1050;

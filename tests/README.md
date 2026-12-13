@@ -43,6 +43,16 @@ python -B tests/updates/test_android.py <toolchain-directory> <releases-director
 
 ## Community Hub
 
-From the repository root, run `tests/hub/Progress.Tests.ps1` in PowerShell to check the local save reader against in-memory fixtures. Build `tests/hub/events.c` with Clang in C17 mode and run it to check lobby registration, Quick Game host detection, personal stats, privacy, dropped messages, invitation handling and guest results. See [the backend rehearsal](../browser/README.md#local-deployment-rehearsal) for database, privacy, local HTTPS and recovery checks. None of these tests needs game files, an online account or a public server.
+From the repository root, run `tests/hub/Progress.Tests.ps1` in PowerShell to check the local save reader against in-memory fixtures. Build `tests/hub/events.c` with Clang in C17 mode and run it to check lobby registration, Quick Game host detection, personal stats, privacy, dropped messages, invitation handling, guest results and the solo lifecycle. Solo cases check separate consent, paused heartbeats, game over, tool use, abandoned games and account changes. Run the browser tests to check that only finished solo results appear in the appropriate mode and map rankings. See [the backend rehearsal](../browser/README.md#local-deployment-rehearsal) for database, privacy, local HTTPS and recovery checks. None of these tests needs game files, an online account or a public server.
 
 Run `python -B tests/hub/test_accounts.py` on Windows to check per-account DPAPI storage and legacy link migration in a temporary folder. The test uses only a disposable loopback Hub. Run `python -B tests/hub/test_transfer.py` with a JDK on PATH to check the Android transfer parser offline. It does not exercise the hardware keystore.
+
+## Custom Maps on Windows and Android
+
+Run `python -B tests/custom-maps/verify.py <path-to-test-player.exe>` with a local player next to its imported 1.5.0 data and session.dll. It starts hidden offline runs in a temporary copy, checks three aspect ratios, reopens unmodified Der Riese and rejects both an unknown variant and a deliberately altered temporary archive.
+
+For a playtest, select **Custom Maps → One Window → Play Solo**. The starting courtyard is the arena. Turn around from the upgrade machine, descend the ramp and find the four perks on the left. The stairs alongside the Mystery Box lead to the active barricade. Check that the two outer doors stay closed and the next round uses the same window. F1 → Leave Custom Map returns to the launcher.
+
+Run `python -B tests/custom-maps/coop.py <path-to-test-player.exe> --players 2` and repeat with four players. On the same local network also check each Android ABI as host and guest against Windows. Open **Custom Maps** on both devices, choose **Host Co-op** on one and **Join Co-op** on the other. The guest selects **Ready** and the host selects **Start Match**. Check that both clients can move, see the same machines and survive a round. Verify that an ordinary Der Riese room never appears as One Window. Exit and check the original save and the Hub for unintended changes.
+
+The catalog in `src/coop/one_window.h` keeps a separate ID for each challenge. Entries can share a base slot. Each one supplies the expected archive digest and its own in-memory resource edits. These are built-in variants. One Window has its own LAN discriminator. It has no public matchmaking ID or persistent save.

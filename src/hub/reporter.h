@@ -18,6 +18,20 @@ static int hub_value(const char *text,const char *prefix,char *out,unsigned leng
     memcpy(out,s,length);out[length]=0;return 1;
 }
 static int hub_job(HubWorker *w,HubUpdate event,const char *session){
+    if(event.state==HUB_ACHIEVEMENTS){
+        if(event.count>sizeof event.ids)return 0;
+        w->event=event;w->path="/api/achievements";
+        unsigned pos=snprintf(w->json,sizeof w->json,"{\"ids\":[");
+        for(unsigned i=0;i<event.count;i++){
+            unsigned id=event.ids[i];
+            if(!id||id>108||id==17||id==67||(i&&id<=event.ids[i-1]))return 0;
+            pos+=snprintf(w->json+pos,sizeof w->json-pos,"%s%u",i?",":"",id);
+        }
+        memcpy(w->json+pos,"]}",3);
+        return 1;
+    }
+    if(event.solo&&(event.players!=1||event.state<HUB_PLAYING||event.state>HUB_ABANDONED||
+                   !event.stats.valid||!event.stats.round||event.map>3))return 0;
     if(w->generation!=event.generation){
         *w=(HubWorker){.generation=event.generation};
         if(!session||strlen(session)!=36||strspn(session,hub_alphabet)!=36)return 0;
@@ -42,14 +56,20 @@ static int hub_job(HubWorker *w,HubUpdate event,const char *session){
         if(event.state<1||event.state>HUB_ABANDONED||(!w->seq&&event.state>=HUB_FINISHED))return 0;
         if(event.state==HUB_WAITING||s->round)snprintf(round,sizeof round,"%u",s->round);
         snprintf(w->json,sizeof w->json,
-             "{\"session\":\"%s\",\"seq\":%u,\"state\":\"%s\",\"mode\":\"coop\","
-             "\"map\":%u,\"capacity\":4,\"players\":%u,\"round\":%s,\"assisted\":false,\"visibility\":\"public\"%s}",
-             w->session,++w->seq,states[event.state],event.map,event.players,round,stats);
+             "{\"session\":\"%s\",\"seq\":%u,\"state\":\"%s\",\"mode\":\"%s\","
+             "\"map\":%u,\"capacity\":%u,\"players\":%u,\"round\":%s,\"assisted\":false,\"visibility\":\"public\"%s}",
+             w->session,++w->seq,states[event.state],event.solo?"solo":"coop",
+             event.map,event.solo?1u:4u,event.players,round,stats);
     }
     return 1;
 }
 static void hub_response(HubWorker *w,int status,const char *body){
     unsigned state=w->event.state;
+    if(state==HUB_ACHIEVEMENTS){
+        if(status==200&&w->event.account_epoch==atomic_load(&hub_epoch))
+            atomic_store(&hub_feed.acknowledged,w->event.generation);
+        return;
+    }
     if(status==409&&state<=HUB_ABANDONED){w->generation=0;return;}
     if(status!=200)return;
     if(state==HUB_SEAT){
@@ -57,6 +77,6 @@ static void hub_response(HubWorker *w,int status,const char *body){
             atomic_store(&hub_feed.available,w->generation);
     }else if(state!=HUB_RESULT&&hub_value(body,"\"id\":\"",w->id,36)){
         if(state==HUB_CLAIM)atomic_store(&hub_feed.joined,w->generation);
-        if(state==HUB_PLAYING)atomic_store(&hub_feed.announced,w->generation);
+        if(state==HUB_PLAYING&&!w->event.solo)atomic_store(&hub_feed.announced,w->generation);
     }
 }

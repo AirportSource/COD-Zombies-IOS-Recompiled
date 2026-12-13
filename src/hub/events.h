@@ -1,22 +1,24 @@
-/* One game-thread producer, one HTTPS worker. Only public, opted-in games.
+/* One game-thread producer, one HTTPS worker. Public co-op and explicitly opted-in solo games.
  * No account passwords, peer addresses, game session keys or save data. */
 #pragma once
 #include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
-enum { HUB_WAITING=1,HUB_PLAYING,HUB_FINISHED,HUB_ABANDONED,HUB_SEAT,HUB_CLAIM,HUB_RESULT };
+enum { HUB_WAITING=1,HUB_PLAYING,HUB_FINISHED,HUB_ABANDONED,HUB_SEAT,HUB_CLAIM,HUB_RESULT,HUB_ACHIEVEMENTS };
 typedef struct {
     unsigned round,score,kills,headshots,revives;
     int valid,has_revives;
 } HubStats;
 typedef struct {
-    unsigned generation,map,state,players,account_epoch;
+    unsigned generation,map,state,players,account_epoch,solo;
     uint64_t created;
     HubStats stats;
     char seat[44];
+    uint8_t count,ids[106];
 } HubUpdate;
 static struct {
-    atomic_uint enabled,guest_opt,write,read;
+    atomic_uint enabled,guest_opt,solo_opt,write,read;
+    atomic_uint achievement_opt,acknowledged;
     HubUpdate queue[32],current;
     uint64_t seen,lobby,public_until,now,offer,next_request,send_at,rx_until;
     HubStats published;
@@ -43,9 +45,14 @@ static unsigned hub_snapshot(char name[32]){
     for(int i=0;i<32;i++)name[i]=atomic_load(&hub_online[i]);
     return rev==atomic_load(&hub_epoch)?rev:0;
 }
-static int hub_authorize(unsigned rev,int guests){
+static int hub_solo_enabled(void){
+    unsigned rev=atomic_load(&hub_epoch);
+    return (rev&1)&&atomic_load(&hub_feed.enabled)==rev&&atomic_load(&hub_feed.solo_opt)==rev;
+}
+static int hub_authorize(unsigned rev,int guests,int solo){
     if(!rev||rev!=atomic_load(&hub_epoch))return 0;
     atomic_store(&hub_feed.guest_opt,guests);
+    atomic_store(&hub_feed.solo_opt,solo?rev:0);
     atomic_store(&hub_feed.enabled,rev);
     return rev==atomic_load(&hub_epoch);
 }
@@ -56,7 +63,8 @@ static int hub_take(HubUpdate *out,uint64_t now){
         *out=hub_feed.queue[i];
         i=(i+1)%32;
         atomic_store(&hub_feed.read,i);
-        if(out->account_epoch!=atomic_load(&hub_epoch))continue;
+        if(out->account_epoch!=atomic_load(&hub_epoch)||(out->solo&&!hub_solo_enabled()))continue;
+        if(out->state==HUB_ACHIEVEMENTS&&out->account_epoch!=atomic_load(&hub_feed.achievement_opt))continue;
         if(now>=out->created&&now-out->created<30000)return 1;
     }
     return 0;
@@ -89,6 +97,7 @@ static void hub_select_account(const char *alias){
     if(!strcmp(selected,alias))return;
     atomic_fetch_add(&hub_epoch,1);
     atomic_store(&hub_feed.enabled,0);
+    atomic_store(&hub_feed.achievement_opt,0);
     hub_feed_reset();
     hub_feed.seen=hub_feed.lobby=hub_feed.rx_until=0;
     hub_feed.guests=0;
@@ -216,7 +225,8 @@ static void hub_sample(void){
     }
     if(rd(level)!=0x2a6a68)return;
     u32 e=rd(level+8);
-    if(rd(e)!=0x2b46dc||!hub_feed.self||rd(hub_feed.self+0xe4)!=e)return;
+    if(rd(e)!=0x2b46dc)return;
+    if(!hub_feed.current.solo&&(!hub_feed.self||rd(hub_feed.self+0xe4)!=e))return;
     u32 bank=rd(e+0x9c);
     if(rd(bank)!=0x2a4da0||rd(bank+24)!=e)return;
     /* Same fields as the 1.5.0 end screen. +28 is spendable cash. */
@@ -225,6 +235,7 @@ static void hub_sample(void){
     if(score>=s->score&&kills>=s->kills&&heads>=s->headshots){
         s->score=score;s->kills=kills;s->headshots=heads;s->valid=1;
     }
+    if(hub_feed.current.solo)return;
     unsigned total;
     if(hub_feed.have_base&&hub_revives(&total)&&total>=hub_feed.baseline){
         unsigned diff=total-hub_feed.baseline;
@@ -251,7 +262,7 @@ static unsigned hub_level(void){
  * or device token is ever put on the peer channel. */
 static int hub_peer_mark(u32 peer,unsigned code){
     if(!((code>=0x40&&code<0xc0)||(code>=0xf0&&code<=0xf5)))return 0;
-    if(!hub_enabled()||!peer||peer==hub_feed.self)return 1;
+    if(!hub_enabled()||hub_feed.current.solo||!peer||peer==hub_feed.self)return 1;
     uint64_t now=hub_feed.now;
     HubUpdate *u=&hub_feed.current;
     if(!hub_feed.guest&&u->state==HUB_PLAYING&&hub_feed.owner==hub_feed.self){
@@ -376,4 +387,98 @@ static void hub_game_frame(int active,uint64_t now){
         hub_feed.seen=now;
         if(hub_feed.guests<4)hub_emit(HUB_WAITING,1+hub_feed.guests,now);
     }
+}
+
+/* Only the signed-in profile can opt in. Snapshots are canonical lists
+ * of IDs from the loaded save, never arbitrary strings or local dates.
+ * The first accepted snapshot may be empty. Retry lost acknowledgements
+ * separately from co-op and solo match sequences. */
+static void hub_achievements(uint64_t now){
+    static unsigned account,serial;
+    static uint64_t next,retry;
+    static uint8_t prior[109];
+    unsigned rev=atomic_load(&hub_epoch);
+    if(!hub_enabled()||atomic_load(&hub_feed.achievement_opt)!=rev){
+        account=0;return;
+    }
+    if(account==rev&&now<next)return;
+    next=now+2000;
+    u32 game=rd(0xa15080),save=rd(0xa1a558);
+    if(rd(game)!=0x2b4784||(rd(game+32)!=1&&rd(game+32)!=2)||
+       !layout_ptr(save,0x480)||rd(save)!=0x2a4e1c)return;
+    u32 ids=rd(save+0x478),n=rd(save+0x47c);
+    if(n>106||(n&&!layout_ptr(ids,n*4)))return;
+    uint8_t seen[109]={0};
+    for(unsigned i=0;i<n;i++){
+        unsigned id=rd(ids+i*4);
+        if(!id||id>108||id==17||id==67||seen[id])return;
+        seen[id]=1;
+    }
+    if(account==rev&&!memcmp(prior,seen,sizeof seen)&&
+       (atomic_load(&hub_feed.acknowledged)==serial||now<retry))return;
+    HubUpdate event={.state=HUB_ACHIEVEMENTS,.generation=serial+1,.created=now};
+    for(unsigned i=1;i<=108;i++)if(seen[i])event.ids[event.count++]=(uint8_t)i;
+    if(hub_queue(event)){
+        account=rev;serial=event.generation;retry=now+60000;
+        memcpy(prior,seen,sizeof prior);
+    }
+}
+
+/* Keep the eligibility latch outside hub_feed. An account switch, tool use
+ * or a lost network roster must never turn the same run into a new solo score.
+ * The game thread owns these fields. No save data is imported. */
+static void hub_match_frame(int active,int networked,int restricted,int tools,uint64_t now){
+    static unsigned revision,blocked;
+    static u32 level,actor;
+    hub_achievements(now);
+    HubUpdate *u=&hub_feed.current;
+    unsigned phase=hub_phase();
+    if(phase==UINT32_MAX){
+        revision=blocked=level=actor=0;
+        if(u->solo){hub_depart(now);return;}
+    }else{
+        u32 net=rd(0xa1513c);
+        if(networked||restricted||phase==3||tools||
+           (net&&(rd(net)!=0x2b27e0||rd(net+0x108))))blocked=1;
+        if(phase==0&&active&&!revision){
+            revision=atomic_load(&hub_epoch);
+            level=rd(0xa1a54c);actor=rd(level+8);
+            if(rd(level)!=0x2a6a68||rd(actor)!=0x2b46dc)revision=level=actor=0;
+        }
+        if(revision&&(revision!=atomic_load(&hub_epoch)||level!=rd(0xa1a54c)||
+                     actor!=rd(level+8)))blocked=1;
+    }
+    if(u->solo){
+        if(!hub_solo_enabled()){blocked=1;hub_feed_reset();return;}
+        if(blocked||hub_level()!=u->map){blocked=1;hub_depart(now);return;}
+        if(phase==2){
+            hub_sample();
+            hub_emit(HUB_FINISHED,1,now);
+            revision=level=actor=0;
+            return;
+        }
+        if(phase==0&&active&&now>=hub_feed.sample_at){
+            hub_sample();hub_feed.sample_at=now+250;
+        }
+        /* A pause is still part of the current run. */
+        hub_emit(HUB_PLAYING,1,now);
+        return;
+    }
+    if(phase==2)revision=blocked=level=actor=0;
+    if(restricted){hub_depart(now);return;}
+    if(!blocked&&revision&&phase==0&&active&&hub_solo_enabled()&&!u->state){
+        unsigned map=hub_level();
+        if(map>3)return;
+        /* Wait for the first wave and a validated local scoreboard. */
+        if(now<hub_feed.sample_at)return;
+        hub_feed_reset();
+        *u=(HubUpdate){.generation=++hub_feed.serial,.map=map,.solo=1};
+        hub_sample();
+        hub_feed.sample_at=now+250;
+        if(!u->stats.round||!u->stats.valid){*u=(HubUpdate){0};return;}
+        hub_emit(HUB_PLAYING,1,now);
+        if(!u->state)*u=(HubUpdate){0};
+        return;
+    }
+    hub_game_frame(active,now);
 }

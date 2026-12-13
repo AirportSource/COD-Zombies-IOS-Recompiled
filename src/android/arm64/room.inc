@@ -1,3 +1,4 @@
+enum {ROOM_WINDOW=4};
 /* Private launcher rooms. Both local and WAW1 gameplay use the same streams
  * as the handshake. No global directory or mDNS broadcast in this mode. */
 #define ROOM_PORT 29864
@@ -94,7 +95,7 @@ static int room_receive(RoomPeer *p){
     p->got+=n;
     if(p->got!=sizeof(*m))return 0;
     p->got=0;
-    if(m->version!=0x5a520102||m->seq!=++p->rx||m->map>=4)return -1;
+    if(m->version!=0x5a520102||m->seq!=++p->rx||(room.level==ROOM_WINDOW?m->map!=ROOM_WINDOW:m->map>=ROOM_WINDOW))return -1;
     if(p->state==R_HELLO_WAIT){
         if(m->kind!=R_HELLO)return -1;
         memcpy(p->challenge,m->challenge,16);
@@ -131,17 +132,18 @@ static int room_can_start(void){
     return 1;
 }
 #include "room_wire.inc"
+#include "../../coop/challenge_lan.h"
 #include "room_lan.inc"
 static u32 room_address(int seat){return htonl(0x0afd2a01u+(unsigned)seat);}
 static int room_relay(const char *name,const char *address,int port,int map,const char *code){
     if(!room_init())return 0;
-    if(map<0||map>3)return 0;
+    if(map<0||map>ROOM_WINDOW||(map==ROOM_WINDOW&&address))return 0;
     room.host=code==NULL;
     unsigned char random[16];
     if(room.host){
         if(!room_random(random))return 0;
         for(int i=0;i<16;i++)room.key[i]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[random[i]&31];
-    }else{
+    }else if(map!=ROOM_WINDOW){
         if(strlen(code)!=16){room_error("Room codes must be 16 characters long.");return 0;}
         for(int i=0;i<16;i++){
             char ch=(char)toupper((unsigned char)code[i]);
@@ -149,17 +151,11 @@ static int room_relay(const char *name,const char *address,int port,int map,cons
             room.key[i]=(unsigned char)ch;
         }
     }
-    RoomMsg salt={.version=0x5a520102};
-    if(!room_sign(&salt,salt.mac))return 0;
     room.active=1;room.level=map;room.dirty=1;room.until=room_time()+15000;
     if(address?(!address[0]||!waw_open(address,port)):!hub_init(port)){
         room_error(address?"WAW relay unavailable. Check the server and port.":"Local room unavailable. Check your network.");return 0;
     }
-    for(int i=0;i<16;i++){
-        room.invite[i]=room.key[i];
-        waw.namespace_id[i*2]="0123456789abcdef"[salt.mac[i]>>4];
-        waw.namespace_id[i*2+1]="0123456789abcdef"[salt.mac[i]&15];
-    }
+    if(!room_namespace())return 0;
     room.endpoint.sin_addr.s_addr=room_address(0);
     strlcpy(room.name,name,21);
     if(room.host)room_roster();

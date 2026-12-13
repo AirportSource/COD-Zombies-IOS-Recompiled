@@ -46,7 +46,7 @@ static void room_play(u32 frame,int active){
         if(room.host){
             for(int i=0;i<3;i++)if(room.peer[i].state&&room.peer[i].state!=R_MAP)return;
         }else if(!room.service_len)return;
-        tap_menu(frame+1,85,78+room.level*40);
+        tap_menu(frame+1,85,78+room_slot()*40);
     }
     room.stage++;room.step_time=now+440;room.step_frame=frame+12;
     fprintf(stderr,"ROOM step=%d frame=%u\n",room.stage,frame);

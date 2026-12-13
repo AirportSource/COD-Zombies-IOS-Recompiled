@@ -10,7 +10,8 @@ static void room_trial(void){
     if(relay){lstrcpyW(relay_host,L"127.0.0.1");relay_port=port;}
     if(expected>=2){
         int level=getenv("CODZ_MAP")?atoi(getenv("CODZ_MAP")):0;
-        if(level<0||level>3||!room_relay(L"Host",address,port,level,NULL))exit(19);
+        if(custom_map)level=ROOM_WINDOW;
+        if(level<0||level>ROOM_WINDOW||(!custom_map&&level==ROOM_WINDOW)||!room_relay(L"Host",address,port,level,NULL))exit(19);
         FILE *f=fopen(path,"w");if(!f)exit(18);
         if(listing){directory_visibility(1);fputs("public-lobby-test",f);}
         else fprintf(f,"%ls",room.invite);
@@ -32,7 +33,7 @@ static void room_trial(void){
             int valid=fwscanf(f,L"%111ls",code)==1;fclose(f);
             if(!valid)exit(20);
         }
-        if(!room_relay(L"Guest",address,port,0,code))exit(20);
+        if(!room_relay(L"Guest",address,port,custom_map?ROOM_WINDOW:0,code))exit(20);
         room.ready=1;
     }
     ULONGLONG stop=GetTickCount64()+16000;

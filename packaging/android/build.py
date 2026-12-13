@@ -6,8 +6,8 @@ repo=Path(__file__).resolve().parents[2]
 root=Path(sys.argv[1]).resolve()
 build=Path(sys.argv[2]).resolve()
 out=Path(sys.argv[3]).resolve()
-version='0.3.11'
-code=10
+version='0.3.13'
+code=12
 if build.exists() and any(build.iterdir()):raise RuntimeError('Use an empty build folder')
 if not os.environ.get('ZED_LOCAL_PASS'):raise RuntimeError('Existing signing key required')
 key=Path.home()/'.android/codzrecompiled/codzrecompiled.p12'
@@ -69,6 +69,7 @@ def package(bits):
     activity=app.find('activity')
     activity.set(attr+'name',prefix+'SetupActivity')
     app.append(ET.Element('activity',{**activity.attrib,attr+'name':prefix+'NativeGameActivity',attr+'exported':'false'}))
+    app.append(ET.Element('activity',{**activity.attrib,attr+'name':prefix+'ChallengeActivity',attr+'process':':challenge',attr+'exported':'false'}))
     app.append(ET.Element('receiver',{attr+'name':prefix+'ReleaseUpdates',attr+'exported':'false'}))
     manifest.write(work/'AndroidManifest.xml',encoding='unicode')
     for f in [a/'android/GamepadInput.java',a/'android/ScreenLayout.java',*(src/'java').glob('*.java')]:
@@ -79,6 +80,7 @@ def package(bits):
         write(f.name,s.replace('See boot.log','Restart the app to try again'))
     m=json.loads(read(z/'pc/manifest.json'))
     write('GameImport.java',read(z/'android/GameImport.java').replace('@NAMES@',json.dumps(list(m))[1:-1]).replace('@SIZES@',','.join(str(d[0]) for d in m.values())).replace('@HASHES@',json.dumps([d[1] for d in m.values()])[1:-1]))
+    write('GameImport.java',read(work/'GameImport.java').replace('private static String output(', 'static final int FILE_COUNT=NAMES.length;\n    static String output('))
     for d in ('classes','dex'):(work/d).mkdir()
     run(java.with_name('javac.exe'),'-encoding','UTF-8','--release','8','-classpath',platform,'-d','classes',*work.glob('*.java'))
     run(java,'-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--lib',platform,'--min-api','26','--output','dex',*(work/'classes').rglob('*.class'))
@@ -102,9 +104,13 @@ def package(bits):
         for f in (base/'third_party').rglob('*'):
             if f.is_file() and (is64 or f.name.startswith(('LICENSE','NOTICE','README'))):
                 dest.write(f,'assets/notices/source/'+f.relative_to(base).as_posix())
-        files=[*arm.glob('*.inc'),*arm.glob('*.h'),arm/'host64.c',arm/'coop64.c',arm/'jni64.c',arm/'pvrtc.cpp',arm/'import64/entry.c',arm/'import64/enter.S',arm/'import64/translate.inc'] if is64 else [a/'native'/n for n in ('camera.c','widescreen.c','gamepad.c','sprint.c','sprint.h','motion.h','gameplay.h','remote_pose.h','bridge.S','community.h','public_flow.inc','coop.c','online_play.inc')]
+        files=[*arm.glob('*.inc'),*arm.glob('*.h'),arm/'host64.c',arm/'coop64.c',arm/'jni64.c',arm/'pvrtc.cpp',arm/'import64/entry.c',arm/'import64/enter.S',arm/'import64/translate.inc'] if is64 else [a/'native'/n for n in ('room_lan.inc','room.inc','room_wire.inc','lan.inc','decompress.c','camera.c','widescreen.c','gamepad.c','sprint.c','sprint.h','motion.h','gameplay.h','remote_pose.h','bridge.S','community.h','public_flow.inc','coop.c','online_play.inc')]
         for f in files:dest.write(f,'assets/notices/source/'+f.relative_to(base).as_posix())
         for f in [src/'hub_jni.h',src/'sprint_release.h',src.parent/'hub/events.h']:dest.write(f,'assets/notices/source/'+f.name)
+        dest.write(src.parent/'coop/one_window.h','assets/notices/source/coop/one_window.h')
+        dest.write(src/'challenge_decoder.h','assets/notices/source/android/challenge_decoder.h')
+        dest.write(src/'challenge_flow.inc','assets/notices/source/android/challenge_flow.inc')
+        dest.write(src.parent/'coop/challenge_lan.h','assets/notices/source/coop/challenge_lan.h')
         dest.write(src.parent/'coop/interpolation.h','assets/notices/source/coop/interpolation.h')
         dest.write(src.parent/'hub/reporter.h','assets/notices/source/hub/reporter.h')
         for name in ('NOTICE','NOTICE.toolchain'):dest.write(ndk/name,'assets/notices/android-ndk/'+name)

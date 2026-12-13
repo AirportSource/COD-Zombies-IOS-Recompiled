@@ -2,6 +2,8 @@ const $=s=>document.querySelector(s);
 const screen=$('#screen'), find=$('#find'), info=$('#info');
 let db, page='overview', filter=-1, state='any', sort='round', query='', offset=0;
 const icons={
+  medal:'M8 3h8l-2 5h-4zM6 3H3l4 8m11-8h3l-4 8M12 8a7 7 0 1 1 0 14 7 7 0 0 1 0-14M9 15l2 2 4-4',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   search:'M17 17l5 5 M19 10.5A8.5 8.5 0 1 1 2 10.5a8.5 8.5 0 1 1 17 0',
   live:'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6.9 6.9a7.3 7.3 0 0 0 0 10.2M17 7a7 7 0 0 1 0 10M4 4a11.5 11.5 0 0 0 0 16M20 4a11.5 11.5 0 0 1 0 16',
   users:'M3 21v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2 M5.5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M17 3.5a4 4 0 0 1 0 7.2M18 14a5 5 0 0 1 4 5v2',
@@ -122,6 +124,51 @@ function reload(){
  serial++;rows=[];games=[];detail=null;next=null;loading=true;
  render();readView();
 }
+let awardMap=-1,awardState='all',awardPage=0;
+function awardSpan(minutes){
+ if(minutes<1)return '&lt;1 min';
+ const d=Math.floor(minutes/1440),h=Math.floor(minutes/60)%24,m=minutes%60;
+ return [d&&d+'d',h&&h+'h',m&&m+'m'].filter(Boolean).join(' ');
+}
+function awardPanel(a){
+ const title='<div class="section-title"><h2>'+icon('trophy')+'Achievements</h2><span class="tag">All modes</span></div>';
+ if(!a)return '<section class="awards">'+title+'<div class="panel noawards">No achievements shared yet. To share yours, open Community Hub → My account in the game.</div></section>';
+ const all=a.entries,done=all.filter(x=>x.seen),total=all.length,earned=done.length;
+ const categories=[...db.maps,'General'];
+ const points=list=>fmt(list.reduce((sum,item)=>sum+item.points,0));
+ const percent=+(earned*100/total).toFixed(1);
+ const date=day=>new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+ const progress=(n,max,label)=>'<progress value="'+n+'" max="'+max+'" aria-label="'+esc(label)+'"></progress>';
+ const maps=categories.map((name,i)=>{
+    const group=all.filter(item=>item.map===i),n=group.filter(item=>item.seen).length;
+    return '<button data-award-map="'+i+'" aria-pressed="'+(i===awardMap)+'"><span>'+esc(name)+'</span><b>'+n+' / '+group.length+'</b>'+progress(n,group.length,name)+'</button>';
+ }).join('');
+ const selected=awardMap===-1?all:all.filter(x=>x.map===awardMap),won=selected.filter(x=>x.seen).length;
+ const list=selected.filter(x=>awardState==='all'||(awardState==='done')===!!x.seen)
+   .sort((a,b)=>(b.seen||'').localeCompare(a.seen||'')||a.id-b.id);
+ const size=6,pages=Math.ceil(list.length/size);
+ awardPage=Math.min(awardPage,Math.max(0,pages-1));
+ const rows=list.slice(awardPage*size,(awardPage+1)*size).map(x=>
+    '<article class="award '+(x.seen?'earned':'locked')+'"><span class="badge">'+icon(x.seen?'medal':'lock')+'</span>'+
+    '<div><h3>'+esc(x.title)+'</h3><p>'+esc(x.goal)+'</p><small>'+esc(categories[x.map])+' · '+
+     (!x.seen?'Remaining':(x.imported?'Imported ':'First seen ')+date(x.seen))+'</small></div><b>'+fmt(x.points)+' pts</b></article>').join('');
+ const recent=done.filter(x=>!x.imported).sort((a,b)=>b.seen.localeCompare(a.seen))[0];
+ const when=a.finished?(a.minutes===null?'Complete at first sync':'100% after '+awardSpan(a.minutes)):(recent?'Last new unlock '+date(recent.seen):'Tracking since '+date(a.started));
+ const recentCount=done.filter(x=>!x.imported&&Date.parse(x.seen)>=Math.floor(now()/86400000)*86400000-29*86400000).length;
+ const note=a.finished?(a.minutes===null?'The original completion date is unknown.':'Elapsed from first sync to full collection, including time away from the game.'):
+  (recentCount?recentCount+' new in the last 30 days. ':'')+'Dates show when the Hub first saw each achievement. Imported unlocks may be older.';
+ const nav=pages<=1?'':'<div class="awardnav"><button aria-label="Previous achievements" data-award-page="-1" '+(!awardPage?'disabled':'')+'>'+icon('back')+'</button><span>Page '+(awardPage+1)+' of '+pages+'</span><button aria-label="Next achievements" data-award-page="1" '+(awardPage+1===pages?'disabled':'')+'>'+icon('arrow')+'</button></div>';
+ return '<section class="awards">'+title+'<div class="panel awardpanel"><div class="awardhead">'+
+   '<div class="awardtotal"><strong>'+percent+'%</strong><span>'+earned+' of '+total+' unlocked</span></div>'+
+   '<div><strong>'+points(done)+' <small>/ '+points(all)+'</small></strong><span>Achievement points</span></div>'+
+   '<div><strong>'+(a.finished?'100% seen '+date(a.finished):total-earned+' remaining')+'</strong><span>'+when+'</span></div>'+
+   progress(earned,total,'Overall achievement completion')+'</div>'+
+   '<div class="awardmaps">'+maps+'</div>'+
+   '<div class="awardbar">'+tabs('award',[['all','All '+selected.length],['done','Unlocked '+won],['left','Remaining '+(selected.length-won)]],awardState)+
+   (awardMap===-1?'<span>All categories</span>':'<button data-award-map="-1">Clear '+esc(categories[awardMap])+' filter ×</button>')+'</div>'+
+   '<div class="awardlist">'+(rows||'<p class="noawards">'+(awardState==='done'?'No unlocks in this category yet.':'All achievements in this category unlocked.')+'</p>')+'</div>'+
+   '<div class="awardfoot"><span>'+note+'</span>'+nav+'</div></div></section>';
+}
 function progressPanel(progress){
  if(!progress)return '';
  const {snapshot:p,platform,captured}=progress;
@@ -188,6 +235,7 @@ function view(){
   if(!p)return link+'<div class="empty">This profile is unavailable.</div>';
   const finished=games,active=detail.live;
   return link+heading('Player profile',p.name)+boardControls()+'<div class="section-title"><h2>Match totals</h2>'+maps()+'</div><div class="metrics">'+metric('trophy',p.round||'–','Best round')+metric('session',p.count,'Matches')+metric('skull',value(p.kills),'Kills')+metric('users',value(p.revives),'Revives')+metric('session',value(p.score),'Score')+metric('skull',value(p.headshots),'Headshots')+metric('clock',(p.seconds/3600).toFixed(1)+'h','Time played')+'</div>'+
+    awardPanel(detail.achievements)+
     (active.length?'<div class="section-title"><h2>Live now</h2></div>'+table(active)+'<br>':'')+'<div class="section-title"><h2>Match history</h2></div>'+
     (finished.length?table(finished,true)+moreButton():'<p>No finished matches.</p>')+progressPanel(detail.progress);
  }
@@ -211,6 +259,7 @@ function route(){
  find.close();info.close();
  const p=location.hash.slice(1);
  page=['matches','players','rankings'].includes(p)||p.startsWith('player/')?p:'overview';
+ awardMap=-1;awardState='all';awardPage=0;
  gameMode='all';if(page==='overview')boardType='reported';filter=-1;state='any';sort='round';query='';
  if(db)reload();window.scrollTo(0,0);
 }
@@ -320,6 +369,23 @@ document.addEventListener('click',e=>{
  if(b.dataset.match){info.dataset.match=b.dataset.match;return match(b.dataset.match)}
  if(b.id==='more'){
    if(!morePending&&next!=null){b.disabled=true;readView(true)}
+   return;
+ }
+ if(b.hasAttribute('data-award-map')||b.dataset.award||b.dataset.awardPage){
+   const pos=Number(b.dataset.awardMap);
+   if(b.dataset.awardPage)awardPage=Math.max(0,awardPage+Number(b.dataset.awardPage));
+   else{
+     if(b.dataset.award)awardState=b.dataset.award;
+     else awardMap=awardMap===pos?-1:pos;
+     awardPage=0;
+   }
+   const box=b.closest('.awards');
+   const key=b.dataset.award?'award':b.dataset.awardPage?'award-page':'award-map';
+   const val=b.getAttribute('data-'+key);
+   box.outerHTML=awardPanel(detail.achievements);
+   const target=document.querySelector('.awards [data-'+key+'="'+val+'"]:not(:disabled)')||
+                document.querySelector('.awards [data-award-page]:not(:disabled)');
+   if(target)target.focus({preventScroll:true});
    return;
  }
  if(b.dataset.source)boardType=b.dataset.source;

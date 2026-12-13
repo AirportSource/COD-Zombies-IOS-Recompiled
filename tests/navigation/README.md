@@ -1,5 +1,24 @@
 # Walker recovery verification
 
+## Solo recovery after v0.3.11
+
+Run `python tests/navigation/offline.py` to check the shared C implementation in memory. The 32 scenarios run at 30, 60, 90, 120, 165, 180, 240 and 360 simulated FPS. The Android command below runs the same suite separately for each ABI. The archived trace checks in `verify_trace.py` do not simulate a game.
+
+A healthy, isolated walker that has exhausted its route close to a barricade may request a short alternate approach after three seconds. A distant pursuit also allows two temporary detours. If the last eligible solo actor remains stranded after both attempts, the game can process its own timeout early. This requires at least 12 seconds of continuous stall evidence, a matching native countdown and distance from the player. A timer reset restarts that observation period. No recovery code moves a character directly or edits collision, health or the wave counter. Network sessions retain the host's existing barrier detour.
+
+Instrumented Windows solo trials at 180 FPS used a stationary invulnerable test player and scripted inputs with most rendering skipped. Both runs reached wave 2 without the timeout shortcut.
+
+| Map | Observed recovery | Wave 2 in simulation time |
+| --- | --- | --- |
+| Nacht der Untoten | A window stall that had timed out in v0.3.11 cleared. The walker changed targets at full health and subsequently took damage from 80 to 60, 35, 10 and 0. | 120.49 s |
+| Verrückt | Two walkers at the same obstruction took separate detours. Both changed targets, took damage and died. | 147.22 s |
+
+In a separate Nacht trial at 240 simulated FPS, a distant walker returned to the same corner after both detours. To test the last-actor condition, the test harness expired the other three actors at 90.05 seconds. The candidate then triggered the isolated walker's native timeout at approximately 97.1 seconds, with 15.74 seconds left on its countdown. Wave 2 started at 101.15 seconds. This was a controlled isolation test. The client never expires the other actors to create this condition.
+
+These checks confirm damage after recovery on the sampled routes. They cannot establish whether every apparent shot intersects an exposed hitbox during a stall. Mobile gameplay, later waves and live co-op require independent playtesting.
+
+## Archived Windows trials
+
 The saved results below came from instrumented Windows test runs completed before the security hold. These were deterministic offline runs at spawn with a stationary invulnerable test player. Most rendering was skipped. Durations use simulation time.
 
 | Map | Target simulation rate | Detours | Native stall timer elapsed at request | Result |

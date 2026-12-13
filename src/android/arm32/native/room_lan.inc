@@ -88,11 +88,13 @@ static void hub_tick(void){
     if(!room.start&&hub.udp!=-1){
         struct sockaddr_in from={.sin_family=AF_INET,.sin_port=htons((u_short)hub.port)};
         socklen_t len=sizeof from;
-        unsigned char query[38]="CZL2";memcpy(query+4,waw.namespace_id,32);
+        unsigned char query[38]="CZL2";if(room.level==ROOM_WINDOW)memcpy(query,"COW1",4);
+        else memcpy(query+4,waw.namespace_id,32);
         if(!room.host&&now>=hub.next){
             from.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
             sendto(hub.udp,(char*)query,sizeof query,0,(struct sockaddr*)&from,len);
             {
+                if(room.level==ROOM_WINDOW)window_broadcast(hub.udp,from,query);
                 from.sin_addr.s_addr=INADDR_BROADCAST;
                 sendto(hub.udp,(char*)query,sizeof query,0,(struct sockaddr*)&from,len);
             }
@@ -101,7 +103,7 @@ static void hub_tick(void){
         for(int i=0;i<12;i++){
             unsigned char buf[64];int n=recvfrom(hub.udp,(char*)buf,sizeof buf,0,(struct sockaddr*)&from,&len);
             if(n<0)break;
-            if(n!=38||memcmp(buf,query,36))continue;
+            if(n!=38||(room.level==ROOM_WINDOW?!window_discovery(buf):memcmp(buf,query,36)!=0))continue;
             if(room.host&&!buf[36]&&!buf[37]){
                 memcpy(buf+36,&hub.port_be,2);
                 sendto(hub.udp,(char*)buf,38,0,(struct sockaddr*)&from,len);

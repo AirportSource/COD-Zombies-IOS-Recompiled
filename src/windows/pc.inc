@@ -33,7 +33,7 @@ static int back_request,browsing_match;
 static int modal_solo(void);
 static enum MenuView shortcut_view(unsigned key){
     if(key==VK_F1||key==VK_F2)return VIEW_SETTINGS;
-    if(key==VK_F5)return VIEW_BROWSER;
+    if(key==VK_F5&&!custom_map)return VIEW_BROWSER;
     return VIEW_NONE;
 }
 static void toggle_pause(void){
@@ -108,7 +108,7 @@ static LRESULT CALLBACK procedure(HWND win,UINT msg,WPARAM key,LPARAM xy){
     case WM_MOUSEMOVE:
         if(!menu_drag)break;
     case WM_LBUTTONDOWN:case WM_LBUTTONUP:
-        if(room.active&&!room.complete)return 0;
+        if((custom_map&&!custom_started)||(room.active&&!room.complete))return 0;
         if(preview&&!captured){
             POINT pos;
             int inside=pointer_game((short)LOWORD(xy),(short)HIWORD(xy),&pos);

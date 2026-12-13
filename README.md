@@ -14,13 +14,27 @@ If an older Windows launcher reports “Update not verified”, close the game a
 
 Open **Community Hub** to browse [codzrecompiled.win](https://codzrecompiled.win) without signing in. To participate, sign in to Online and choose **My account** in the in-game Hub. Windows also offers account setup when the launcher verifies a profile. Each account has its own history and opt-in. Public listing and guest results are optional.
 
+**Achievements in the test build** — On a linked profile, enable **Import and sync achievements from this save** in **My account**. The Hub imports the unlocks already in the local save and tracks new ones. Only opt in if this save belongs to you. Public profiles show the collection to everyone. Turning sharing off and saving removes this installation’s contribution.
+
 **The Hub never asks for your game password.** Use a unique password for the external Online service. The Hub cannot verify ownership of an external username.
 
 Update both devices to v0.3.10 or later. Select **Transfer code** on the linked device. Sign in with the same Online name on the new device and enter the private `HUB-` code within ten minutes. It works once. If you lose a device, use **My account → Sign out others** from a trusted linked installation. This also cancels pending transfers. [Hub setup](browser)
 
 The launcher checks for stable GitHub releases at startup and downloads a compatible update in the background. After a successful check it waits six hours before checking again. Open **Updates** and select **Check Now** or **Install Update**. No GitHub account is required. See the [update guide](packaging/UPDATES.md).
 
-The [data audit](docs/community-data) describes the original service. Updated clients report the round, score, kills, headshots and available revive counts. Guest results arrive at game over. Solo, private and LAN games stay off the board. Imported save counters stay separate.
+The [data audit](docs/community-data) describes the original service. Updated clients report the round, score, kills, headshots and available revive counts. Guest results arrive at game over. Private co-op and LAN games stay off the board. Imported save counters stay separate.
+
+**Solo rankings in the test build** — Before playing, open **Community Hub → My account**, enable **Share live solo games and scores with the Hub** on this device and **Show my profile and scores in public leaderboards**, then save. Find completed games under **Leaderboards → Reported → Solo**. The published v0.3.11 clients only report co-op. Solo games played before enabling reporting cannot be added retroactively.
+
+## One Window (test builds only)
+
+Open **Custom Maps → One Window** on Windows or Android. Choose **Play Solo** or play with 2–4 people on the same local network. Everyone needs a compatible test build. The v0.3.11 downloads above do not include this map.
+
+1. One player selects **Host Co-op**.
+2. Each guest selects **Join Co-op**, picks the room and selects **Ready**.
+3. The host selects **Start Match**.
+
+The challenge uses your local Der Riese files. It leaves the original map and saves unchanged. Custom matches stay off the Hub leaderboards and the public server browser. See the [playtest instructions](tests#custom-maps-on-windows-and-android).
 
 ## Game integration
 

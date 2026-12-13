@@ -98,7 +98,11 @@ static pthread_mutex_t command_lock=PTHREAD_MUTEX_INITIALIZER;
 static Request pending;
 static atomic_int command_ready;
 static atomic_int cancel_nav,solo_request;
+int challenge_mode;
+unsigned challenge_loaded;
+static int challenge_playing;
 void codz_room_command(int cmd,int map,int players,const char *name,const char *code,const char *ip,int port){
+    if(cmd==30&&map>=1&&map<=3){challenge_mode=map;return;}
     if(cmd==21){
         if(players==1945&&map>0&&map<=15)atomic_store(&solo_request,map);
         return;
@@ -112,11 +116,14 @@ static int title_pending,local_mode,network_session;
 static uint64_t last_status;
 #include "remote_pose.h"
 #include "gameplay.h"
+static int hub_networked,hub_tools;
 void codz_remote_frame(const SoloMotion *local,unsigned elapsed,int online,int in_level){
+    challenge_playing=local->player!=0;
     pose_sync(local,elapsed);local_steps(local,elapsed);
-    walker_recovery(local->player,elapsed);
+    walker_recovery(local->player,elapsed,online);
     int actions=atomic_exchange(&solo_request,0);
     solo_tools(local->player,online,in_level,actions);
+    hub_networked=online;hub_tools=actions||sandbox_game.god;
     static int lastTools;
     int tools=(!online&&in_level)?1|(sandbox_game.god?2:0):0;
     if(lastTools!=tools||actions){
@@ -155,7 +162,7 @@ const char *codz_coop_name(int password){
 }
 static void report_room(void){
     char label[320];
-    size_t off=(size_t)snprintf(label,sizeof label,"%s\n",((const char*[]){"Nacht der Untoten","Zombie Verrückt","Shi No Numa","Der Riese"})[room.level&3]);
+    size_t off=(size_t)snprintf(label,sizeof label,"%s\n",((const char*[]){"Nacht der Untoten","Zombie Verrückt","Shi No Numa","Der Riese","One Window"})[room.level]);
     if(!room.count)strlcat(label,"Looking for room…",sizeof label);
     for(int i=0;i<room.count&&off<sizeof label;i++){
         off+=(size_t)snprintf(label+off,sizeof label-off,"%s  ·  %s\n",room.names[i],!i?"Host":room.ready_mask&(1u<<i)?"Ready":"Waiting");
@@ -248,17 +255,22 @@ static void play_room(unsigned frame,uint64_t now){
         if(room.host){
             for(int i=0;i<3;i++)if(room.peer[i].state&&room.peer[i].state!=R_MAP)return;
         }else if(!room.service_len)return;
-        tap_menu(frame+1,85,78+room.level*40);
+        tap_menu(frame+1,85,78+room_slot()*40);
     }else return;
     room.stage++;room.step_time=now+450;
     fprintf(stderr,"ROOM step=%d\n",room.stage);
 }
+#include "../challenge_flow.inc"
 void codz_coop_frame(int active,int input){
-    hub_account_tick();
-    if(room.active||(online_run.action&&online_run.action!=ON_PUBLIC))hub_depart(room_time());
-    else hub_game_frame(active,room_time());
     static unsigned frame;
     ++frame;
+    if(challenge_mode){
+        if(challenge_frame(active,frame))return;
+    }else{
+        hub_account_tick();
+        hub_match_frame(active,hub_networked||online_run.action,
+            room.active||(online_run.action&&online_run.action!=ON_PUBLIC),hub_tools,room_time());
+    }
     if(!pub.phase&&!room.active&&!online_run.action&&!atomic_load(&command_ready))return;
     Request r={0};
     if(atomic_load(&command_ready)){
@@ -271,7 +283,7 @@ void codz_coop_frame(int active,int input){
     }
     if(!r.cmd&&!pub.phase&&!room.active&&!online_run.action)return;
     uint64_t now=room_time();
-    if(r.cmd)handle_command(r,active,now);
+    if(r.cmd&&(!challenge_mode||r.cmd==6||r.cmd==7))handle_command(r,active,now);
     if(online_run.action)online_play(frame,active);
     if(pub.phase)public_tick(frame,active,now);
     if(!room.active)return;
@@ -288,6 +300,7 @@ void codz_coop_frame(int active,int input){
         }else if(room.start)play_room(frame,now);
     }
     if(room.error[0]){
-        codz_room_status(3,room.error,"",0);clear_session();
+        codz_room_status(3,challenge_mode?(room.host?"One Window connection lost.":"No One Window host found. Check your Wi-Fi."):room.error,"",0);
+        if(!challenge_mode)clear_session();else room.error[0]=0;
     }
 }

@@ -71,6 +71,7 @@ static u32 open_data(u32 path,u32 mode){
         if(!cache[i].len){
             cache[i].base=bytes(n);cache[i].len=n;strcpy(cache[i].name,name);
             if(fread(span(cache[i].base,n),1,n,disk)!=(size_t)n)exit(14);
+            if(custom_map)custom_check_archive(name,span(cache[i].base,n),(unsigned)n);
             fprintf(stderr,"ARCHIVE %s (%ld bytes)\n",name,n);
         }
         if(!strcmp(cache[i].name,name)){
@@ -159,7 +160,7 @@ static u32 file_service(u32 t,u32 *r){
     reason=t;return 0;
 }
 #include "third_party/lzma/LzmaDec.h"
-typedef struct {CLzmaDec dec;u32 key,func,user,src,args,pos,len;int eof,dirty;} Decoder;
+typedef struct {CLzmaDec dec;u32 key,func,user,src,args,pos,len;int eof,dirty;CustomStream map;} Decoder;
 static void *lz_alloc(ISzAllocPtr p,size_t n){return malloc(n);}
 static void lz_free(ISzAllocPtr p,void *v){free(v);}
 static const ISzAlloc alloc={lz_alloc,lz_free};
@@ -180,6 +181,7 @@ static u32 decompress(u32 t,u32 *r){
             if(fill(z,13)||z->len!=13)return 0;
             unsigned char *h=span(z->src,13);
             if(h[0]>=225||word(z->src+1)>0x1000000){reason=t;return 0;}
+            z->map=custom_stream(word(z->src+5));
             LzmaDec_Construct(&z->dec);
             if(LzmaDec_Allocate(&z->dec,h,5,&alloc)!=SZ_OK)return 0;
             LzmaDec_Init(&z->dec);z->pos=13;z->key=alloc_game(4);return z->key;
@@ -196,6 +198,7 @@ static u32 decompress(u32 t,u32 *r){
             z->pos+=(u32)in;done+=(u32)out;
             if(status==LZMA_STATUS_FINISHED_WITH_MARK||(!in&&!out))break;
         }
+        if(z->map.group&&done)custom_decode(&z->map,span(b,done),done);
         word(d)=done;fprintf(stderr,"LZMA decoded %u bytes\n",done);return 0;
     }
     reason=t;return 0;

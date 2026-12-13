@@ -173,3 +173,70 @@ dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
  .scoreline small{font-size:11px}
  .rankfilters>.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
 }
+
+/* Profile achievements */
+.awards{margin:32px 0}
+.awards .section-title h2 svg{color:var(--amber)}
+.awards .section-title .tag{color:var(--gray)}
+.noawards,.awardfoot{color:var(--gray);font-size:13px;padding:18px 22px}
+.awardhead{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:16px;padding:22px 24px;background:linear-gradient(110deg,#29251f,#191a1d 65%)}
+.awardhead strong,.awardhead span{display:block}
+.awardhead strong{font:30px/1.1 Barlow}
+.awardhead span{font-size:13px;color:#c2c0bc;margin-top:5px}
+.awardhead strong small{font-size:19px;color:#aaa8a4}
+.awardhead .awardtotal strong{color:var(--amber)}
+.awards progress{appearance:none;width:100%;display:block;grid-column:1/-1;overflow:hidden;border:0;background:#37383b;height:7px;border-radius:2px;accent-color:var(--amber)}
+.awards progress::-webkit-progress-bar{background:#37383b}
+.awards progress::-webkit-progress-value{background:var(--amber)}
+.awards progress::-moz-progress-bar{background:var(--amber)}
+.awardmaps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;padding:0 22px 20px}
+.awardmaps button{text-align:left;padding:12px;background:#202124;border:1px solid var(--stroke);border-radius:5px;font:18px Barlow}
+.awardmaps b,.awardbar,.awardfoot{font:13px/1.45 'Segoe UI',Arial,sans-serif;color:var(--gray)}
+.awardmaps b{display:block;margin:2px 0 9px}
+.awardmaps progress{height:3px}
+.awardmaps button:hover,.awardnav button:hover:not(:disabled){background:#303135}
+.awardmaps [aria-pressed=true]{border-color:var(--amber);background:#302a21;color:var(--amber)}
+.awardbar,.awardfoot,.awardnav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.awardbar{padding:12px 22px;border-block:1px solid var(--stroke);background:#151618}
+.awardbar .tabs{gap:2px;flex-wrap:wrap}
+.awardbar>button{color:var(--amber)}
+.awardlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.awardlist article{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:13px;padding:18px 22px;border-bottom:1px solid var(--stroke)}
+.awardlist article:nth-child(odd){border-right:1px solid var(--stroke)}
+.awardlist h3{margin:0;font:21px/1.16 Barlow;overflow-wrap:anywhere}
+.awardlist p{margin:5px 0;color:#c4c3c2;font-size:13px}
+.awardlist small{font-size:12px;color:var(--gray)}
+.awardlist article>b{font:17px Barlow;white-space:nowrap;color:var(--gray)}
+.awardlist .badge{display:grid;place-items:center;width:40px;height:46px;color:var(--gray);background:#282a2e;clip-path:polygon(50% 0,100% 24%,100% 76%,50% 100%,0 76%,0 24%)}
+.awardlist .earned .badge{background:#3b3021;color:var(--amber)}
+.awardlist .earned>b{color:var(--amber)}
+.awardlist .badge svg{width:24px;height:24px}
+.awardfoot{font-size:12px}
+.awardnav{flex-wrap:nowrap;gap:10px}
+.awardnav button{display:grid;place-items:center;padding:8px;border:1px solid #414247;border-radius:4px}
+.awardnav svg{width:17px;height:17px}
+.awardnav button:disabled{opacity:.35;cursor:default}
+@media(max-width:870px){
+ .awardlist{grid-template-columns:1fr}
+ .awardlist article:nth-child(odd){border-right:0}
+ .awardmaps{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .awardhead strong{font-size:25px}
+}
+@media(max-width:620px){
+ .awardhead{grid-template-columns:1fr 1fr;gap:12px;padding:16px}
+ .awardhead>div:last-of-type{grid-column:1/-1}
+ .awardhead strong{font-size:23px}
+ .awardhead strong small{font-size:15px}
+ .awardhead span{font-size:12px}
+ .awardmaps{padding:0 12px 12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .awardmaps button{font-size:16px;padding:9px}
+ .awardmaps button:last-child{grid-column:1/-1}
+ .awardbar,.awardfoot,.noawards{padding:12px}
+ .awardbar .tabs button{font-size:12px;padding:8px 5px}
+ .awardlist article{padding:14px 12px;gap:9px;grid-template-columns:30px minmax(0,1fr) auto}
+ .awardlist h3{font-size:19px}
+ .awardlist .badge{width:30px;height:36px}
+ .awardlist .badge svg{width:18px}
+ .awardlist article>b{font-size:15px}
+ .awardnav{margin:auto}
+}

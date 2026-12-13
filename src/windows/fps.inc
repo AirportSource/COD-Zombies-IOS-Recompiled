@@ -56,10 +56,12 @@ static void draw_fps(void){
     if(frames<117)return;
     const wchar_t *latency=ping_text();
     int value=show_fps?measured_fps():0;
-    if(!value&&!*latency)return;
+    int loading=custom_map&&!custom_started;
+    if(!loading&&!value&&!*latency)return;
     static wchar_t shown[112];
     wchar_t text[112];
-    if(value)swprintf(text,112,L"%d FPS%ls%ls",value,*latency?L"   |   ":L"",latency);
+    if(loading)lstrcpyW(text,room.active?L"One Window   /   Starting local co-op...":L"One Window   /   Loading...");
+    else if(value)swprintf(text,112,L"%d FPS%ls%ls",value,*latency?L"   |   ":L"",latency);
     else lstrcpynW(text,latency,112);
     static GLuint badge;
     typedef void (APIENTRY *Active)(GLenum);

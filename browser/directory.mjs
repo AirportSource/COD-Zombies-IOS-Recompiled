@@ -1,3 +1,4 @@
+import {catalogue} from './achievements.mjs';
 import {RequestError} from './reports.mjs';
 
 const common={
@@ -79,5 +80,21 @@ export async function directoryPage(db,mode,path,f){
       AND id = ANY(ARRAY(SELECT match_id FROM hub.public_members WHERE name=$1)) AND ($2::text IS NULL OR mode=$2) AND ($3::smallint IS NULL OR map=$3)
       AND `+(mode==='demo'?"source='demo'":"source<>'demo'")+' ORDER BY started DESC LIMIT 24',
       [name,f.mode??null,f.map??null]);
-  return {person,byMap,live,progress:progress[0]??null};
+  const {rows:seen}=await db.query(
+    'SELECT started,achievement,observed,imported FROM hub.public_achievements WHERE name=$1',[name]);
+  let achievements=null;
+  if(seen.length){
+    const first=Math.min(...seen.map(s=>+new Date(s.started)));
+    const items=new Map(seen.filter(s=>s.achievement!=null).map(s=>[s.achievement,s]));
+    const entries=catalogue.map(a=>{
+      const item=items.get(a.id);
+      return {...a,seen:item?new Date(item.observed).toISOString().slice(0,10):null,imported:!!item?.imported};
+    });
+    const complete=items.size===entries.length;
+    const last=complete?Math.max(...seen.filter(s=>s.observed).map(s=>+new Date(s.observed))):null;
+    achievements={entries,started:new Date(first).toISOString().slice(0,10),
+      finished:complete?new Date(last).toISOString().slice(0,10):null,
+      minutes:complete&&last>first?Math.floor((last-first)/60000):null};
+  }
+  return {person,byMap,live,progress:progress[0]??null,achievements};
 }
