@@ -37,7 +37,10 @@ static DWORD WINAPI hub_worker(void *arg){
     WinHttpSetTimeouts(session,3500,3500,3500,3500);
     unsigned current=0,seq=0;
     char uuid[40]={0};
+    wchar_t linkPath[1160];
+    swprintf(linkPath,1160,L"%ls\\community.dat",folder);
     while(atomic_load(&hub_feed.enabled)){
+        if(GetFileAttributesW(linkPath)==INVALID_FILE_ATTRIBUTES)break;
         HubUpdate ev;
         if(!hub_take(&ev,GetTickCount64())){Sleep(300);continue;}
         if(current!=ev.generation){

@@ -11,9 +11,9 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("COD Zombies Recompiled")]
-[assembly: AssemblyVersion("0.3.6.0")]
+[assembly: AssemblyVersion("0.3.7.0")]
 [assembly: AssemblyProduct("COD Zombies Recompiled")]
-class Setup : Form {
+partial class Setup : Form {
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"COD-Zombies-Recompiled");
     static readonly string Target=Path.Combine(Root,"ios150-x64-1");
     static readonly string Log=Path.Combine(Root,"setup.log");
@@ -24,7 +24,7 @@ class Setup : Form {
             return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
     }
     // Recover a verified installation without touching earlier player binaries.
-    const string NewPlayer="Player-0.3.6.exe";
+    const string NewPlayer="@PLAYER@";
     const string SessionDigest="@SESSION_SHA256@";
     static bool Regular(string path){
         return File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0;
@@ -171,6 +171,8 @@ class Setup : Form {
         if(!Complete(Target))throw new InvalidDataException("Integrity check failed. Reimport your original IPA.");
         var info=new ProcessStartInfo(Path.Combine(Target,NewPlayer));
         info.WorkingDirectory=Target;info.UseShellExecute=false;
+        info.EnvironmentVariables["CODZ_LAUNCHER_EXE"]=Application.ExecutablePath;
+        if(!wait)BackgroundCheck();
         using(var player=Process.Start(info)){
             if(!wait)return 0;player.WaitForExit();return player.ExitCode;
         }
@@ -250,6 +252,10 @@ class Setup : Form {
         link.Text="Third-party notices and covered sources";link.Bounds=new Rectangle(480,452,413,31);
         link.LinkClicked+=(s,e)=>{using(var save=new SaveFileDialog{FileName="COD-Zombies-Recompiled-notices.zip",Filter="ZIP archive|*.zip"})if(save.ShowDialog()==DialogResult.OK)CopyResource("notices",save.FileName);};
         Controls.Add(link);
+        var services=new FlowLayoutPanel{Bounds=new Rectangle(28,440,440,64),BackColor=Color.Transparent};
+        ServiceButton(services,"Community Hub",(s,e)=>Board(this));
+        ServiceButton(services,"Updates",(s,e)=>UpdateDialog(this));
+        Controls.Add(services);
         FormClosing+=(s,e)=>{if(busy&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
     }
     void SelectFile(object sender,EventArgs e){
@@ -284,6 +290,10 @@ class Setup : Form {
         bool cli=args.Length>0&&args[0]!="--setup";
         try{
             Directory.CreateDirectory(Root);
+            System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
+            if(args.Length==1&&args[0]=="--hub"){Board(null);return 0;}
+            if(args.Length==1&&args[0]=="--updates"){UpdateDialog(null);return 0;}
+            if(args.Length==0&&OfferUpdate(false))return 0;
             using(var gate=new Mutex(false,@"Local\COD-Zombies-Recompiled.v1.setup")){
                 try{if(!gate.WaitOne(0)){if(!cli)MessageBox.Show("Setup is already running.","COD Zombies Recompiled");return 8;}}catch(AbandonedMutexException){}
                 if(args.Length==2&&args[0]=="--prepare"){Install(args[1],(n,msg)=>LogLine(n+" "+msg));return 0;}

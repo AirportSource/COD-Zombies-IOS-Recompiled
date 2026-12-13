@@ -11,8 +11,8 @@ TOOLS = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
 CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-VERSION = '0.3.6'
-PLAYER = 'Player-' + VERSION + '.exe'
+VERSION = '0.3.7'
+PLAYER = 'Player-' + VERSION + '-airfield.exe'
 SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
 SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
 BUNDLE = '4f6407ee3cd243863c5f1f52e6203bf9100b622ed5d3bce9c282d25bd1a34654'
@@ -26,9 +26,39 @@ def out(name, text):
 def run(*cmd, cwd=OUT):
     subprocess.run(cmd, check=True, cwd=cwd)
 
+SDK='1.0.4370.26'
+def webview():
+    from urllib.request import urlopen
+    import io
+    package=f'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{SDK}/microsoft.web.webview2.{SDK}.nupkg'
+    with urlopen(package,timeout=40) as response:
+        data=response.read()
+    if hashlib.sha256(data).hexdigest()!='1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4':
+        raise ValueError('WebView2 SDK digest mismatch')
+    dlls=['Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll']
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for lib in dlls:(OUT/lib).write_bytes(archive.read('lib/net462/'+lib))
+        (OUT/'WebView2Loader.dll').write_bytes(archive.read('runtimes/win-x64/native/WebView2Loader.dll'))
+        for name in ['LICENSE.txt','NOTICE.txt']:(OUT/('WebView2-'+name)).write_bytes(archive.read(name))
+    return ['/reference:'+lib for lib in dlls]+['/resource:'+lib+','+lib for lib in dlls+['WebView2Loader.dll']]
+
+def sign(file):
+    import re
+    thumb=os.environ.get('CODZ_SIGN_THUMBPRINT','').strip()
+    if not thumb:
+        if '--require-signing' in sys.argv:
+            raise RuntimeError('No code-signing certificate selected for a trusted release')
+        print('Local build only. Authenticode certificate not configured.')
+        return
+    if not re.fullmatch('[a-fA-F0-9]{40}',thumb):raise ValueError('Invalid certificate thumbprint')
+    sdk=Path(os.environ['ProgramFiles(x86)'])/'Windows Kits/10/bin'
+    tool=sorted(sdk.glob('*/x64/signtool.exe'))[-1]
+    run(tool,'sign','/sha1',thumb,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256',file)
+    run(tool,'verify','/pa','/all','/tw',file)
+
 def notices():
     with zipfile.ZipFile(OUT/'Notices.zip','w',zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('NOTICE.txt',"""Call of Duty Zombies Recompiled 0.3.6 / Windows x64
+        archive.writestr('NOTICE.txt',"""Call of Duty Zombies Recompiled 0.3.7 / Windows x64
 Independent compatibility project. Game and trademarks belong to their respective owners.
 No game license is provided. Use your own lawful copy. Do not redistribute imported or generated files.
 Platform adapters based on aurelioochoa/codwawzpc (MPL-2.0) with local modifications.
@@ -49,7 +79,9 @@ CPython 3.12.10, Capstone 5.0.6 and LLVM 23.1.4 are bundled for offline compilat
                 archive.writestr('tools/'+name,tools.read(name))
         archive.write(TOOLS/'theme/title_cache.py','source/title_cache.py')
         archive.write(OUT/'session_config.h','source/session_config.h')
-        archive.write(HERE/'Setup.cs','source/Setup.cs')
+        for name in ['Setup.cs','Community.cs','Updates.cs']:archive.write(HERE/name,'source/'+name)
+        archive.write(SRC.parent/'hub/events.h','source/hub/events.h')
+        for name in ['LICENSE.txt','NOTICE.txt']:archive.write(OUT/('WebView2-'+name),'webview2/'+name)
 
 def build():
     if sha(TOOLS/'Tools.zip')!=BUNDLE:
@@ -66,12 +98,15 @@ def build():
     host=host.replace('#include "profile.inc"',profile).replace('#include "graphics.inc"',graphics)
     out('host.c',host)
     run(sys.executable,'-B','title_cache.py',cwd=theme)
-    out('night.rc',(theme/'night.rc').read_text().replace('rubikdirt/RubikDirt-Regular.ttf','title-alpha.bin'))
+    art=HERE.parent/'art/airfield.png'
+    out('night.rc',f'701 RCDATA "{art.as_posix()}"\n702 RCDATA "title-alpha.bin"\n703 RCDATA "barlowcondensed/BarlowCondensed-SemiBold.ttf"\n')
     run(LLVM/'llvm-rc.exe','/fo',OUT/'night.res',OUT/'night.rc',cwd=theme)
     run(LLVM/'clang.exe','-std=c++17','-DNDEBUG','-O2','-c',SRC/'pvrtc.cpp','-o','pvrtc.obj')
     run(LLVM/'clang.exe','-std=c17','-fms-extensions','-D_CRT_SECURE_NO_WARNINGS','-fno-strict-aliasing',
         '-I',OUT,'-I',SRC,'-O2','-Wl,/subsystem:windows,/entry:mainCRTStartup',
         'host.c',SRC/'main.c',SRC/'third_party/lzma/LzmaDec.c','pvrtc.obj','night.res','-o',PLAYER)
+    sign(PLAYER)
+    flags=webview()
     notices()
     checks={PLAYER:sha(OUT/PLAYER)}
     with zipfile.ZipFile(TOOLS/'Tools.zip') as tools:
@@ -81,14 +116,16 @@ def build():
                 digest='749e8eb760419ae64c01f8d709d94f96e1b844c3e98cb963c49a7c91fca6cf6d'
             checks['data\\'+name]=digest
     template=(HERE/'Setup.cs').read_text(encoding='utf-8')
-    out('Installer.cs',template.replace('@REQUIRED@',json.dumps(list(checks))[1:-1])
+    out('Installer.cs',template.replace('@PLAYER@',PLAYER).replace('@REQUIRED@',json.dumps(list(checks))[1:-1])
         .replace('@EXPECTED@',json.dumps(list(checks.values()))[1:-1]).replace('@SESSION_SHA256@',SESSION))
-    run(CSC,'/target:winexe','/nologo','/optimize+','/platform:x64','/reference:System.IO.Compression.dll',
-        '/win32icon:'+str(TOOLS/'ZedBridge.ico'),'/resource:'+str(theme/'airfield-watch.png')+',airfield',
+    out('Community.cs',(HERE/'Community.cs').read_text(encoding='utf-8').replace('@LOADER_SHA256@',sha(OUT/'WebView2Loader.dll')))
+    run(CSC,'/reference:System.Web.Extensions.dll','/reference:System.Security.dll',*flags,'/target:winexe','/nologo','/optimize+','/platform:x64','/reference:System.IO.Compression.dll',
+        '/win32icon:'+str(TOOLS/'ZedBridge.ico'),'/resource:'+str(art)+',airfield',
         '/resource:'+str(theme/'rubikdirt/RubikDirt-Regular.ttf')+',titlefont',
         '/resource:'+str(theme/'barlowcondensed/BarlowCondensed-SemiBold.ttf')+',bodyfont',
         '/resource:'+str(TOOLS/'Tools.zip')+',tools','/resource:Notices.zip,notices',
-        '/resource:'+PLAYER+',player','/out:'+SETUP,'Installer.cs')
+        '/resource:'+PLAYER+',player','/out:'+SETUP,'Installer.cs','Community.cs',HERE/'Updates.cs')
+    sign(SETUP)
     hashes={SETUP:sha(OUT/SETUP),PLAYER:sha(OUT/PLAYER),'session.dll':SESSION}
     out('hashes.json',json.dumps(hashes,indent=2))
     print(hashes)

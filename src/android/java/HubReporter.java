@@ -15,13 +15,14 @@ final class HubReporter {
     private static native long poll(boolean enabled);
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
     private final Activity owner;
+    private final boolean report;
     private final File file;
     private volatile String site="",status="Not linked";
     private String secret="",session="";
     private long generation;
     private int sequence;
     HubReporter(Activity activity){
-        owner=activity;
+        owner=activity;report=activity instanceof NativeGameActivity;
         file=new File(activity.getNoBackupFilesDir(),"community.json");
         worker.execute(()->{
             if(!file.exists())return;
@@ -32,7 +33,7 @@ final class HubReporter {
                 secret=key;site=url;status="Linked to "+site;
             }catch(Exception e){status="Pair again to enable reporting";}
         });
-        worker.scheduleWithFixedDelay(this::next,0,350,TimeUnit.MILLISECONDS);
+        if(report)worker.scheduleWithFixedDelay(this::next,0,350,TimeUnit.MILLISECONDS);
     }
     boolean paired(){return !site.isEmpty();}
     String label(){return status;}
@@ -45,7 +46,7 @@ final class HubReporter {
     private void message(String text){
         status=text;
         owner.runOnUiThread(()->{
-            if(!owner.isFinishing())Toast.makeText(owner,text,Toast.LENGTH_LONG).show();
+            if(!owner.isFinishing()&&!owner.isDestroyed())Toast.makeText(owner,text,Toast.LENGTH_LONG).show();
         });
     }
     private JSONObject read(InputStream input)throws Exception{
@@ -94,7 +95,7 @@ final class HubReporter {
     void unlink(){
         worker.execute(()->{
             if(!paired())return;
-            poll(false);
+            if(report)poll(false);
             String url=site,key=secret;site=secret="";
             if(!file.delete()&&file.exists()){message("Local unlink failed. Revoke the device on the server.");return;}
             try{post(url,"/api/unlink",new JSONObject(),key);message("Device unlinked");}

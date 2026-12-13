@@ -20,13 +20,13 @@ if(mode==='local'&&process.env.HUB_LOCAL_INVITE){
   console.log('Local device code (10 min): '+code);
 }
 const files=new Map();
-for(const name of ['index.html','app.js','style.css','art/night.png',
+for(const name of ['index.html','app.js','style.css','art/airfield-hub.webp',
                   'art/BarlowCondensed-SemiBold.ttf','art/RubikDirt-Regular.ttf',
                   'art/barlowcondensed-OFL.txt','art/rubikdirt-OFL.txt','art/mark.svg']){
   files.set('/'+name,await readFile(new URL('public/'+name,import.meta.url)));
 }
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',
- png:'image/png',ttf:'font/ttf',svg:'image/svg+xml',txt:'text/plain; charset=utf-8'};
+ webp:'image/webp',ttf:'font/ttf',svg:'image/svg+xml',txt:'text/plain; charset=utf-8'};
 // Coalesce simultaneous requests. Only the two unfiltered boards are cached.
 // Never cache personal endpoints or record caller-controlled query strings.
 const boards=new Map();

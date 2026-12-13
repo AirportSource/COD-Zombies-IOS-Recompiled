@@ -2,15 +2,19 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.6/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.7/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.7/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.7/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**v0.3.6** is available for Windows x64, Android ARM64 and Android ARM32. All three builds share the same steering correction for stalled walkers. Windows also includes the gameplay ping meter, in-game hosting, F1 settings and F5 browsing.
+**[v0.3.7](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.7)** adds the Community Hub, verified update downloads and the same moonlit airfield background on all three launchers. Android now keeps movement responsive when releasing sprint on a controller.
 
-> **Windows upgrade** — Use v0.3.6. Microsoft Defender flagged the Windows v0.3.5 installer and runtime. The earlier detection remains unresolved. See the [v0.3.6 checks](packaging/windows/README.md) for scope and known limitations.
+Upgrading from v0.3.6 or earlier requires one manual download. Keep your existing Android variant or open the new Windows EXE to reuse your verified import.
 
-## Community Hub development branch
+> **Windows** — The v0.3.7 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
 
-The [Community Hub](browser) includes a searchable player directory, profiles, match history, map rankings and optional public host reports. It starts with fictional data. This branch adds a PostgreSQL service, a local HTTPS rehearsal, client integrations and an optional Windows save summary. The downloads above do not upload data to the Hub. No public Hub is configured.
+## Community Hub and updates
+
+Open **Community Hub** from the launcher or in-game settings on Windows and Android to browse [codzrecompiled.win](https://codzrecompiled.win). Browsing requires no game login. To share the public rooms you host, choose **Device link** and enter a one-time code from the Hub operator. The [local demo](browser) uses fictional data.
+
+The launcher checks for stable GitHub releases at startup and downloads a compatible update in the background. After a successful check it waits six hours before checking again. Open **Updates** to check manually or confirm installation. Private testing requires individual repository read access. See the [update guide](packaging/UPDATES.md).
 
 The [data audit](docs/community-data) covers what the original service exposes. Automatic reporting is limited to public lobby and match status. Per-match scores and rounds still need a validated game data source. Imported save counters stay separate.
 
@@ -49,7 +53,7 @@ The co-op spectator camera follows your horizontal FOV. Press **F1** to adjust i
 
 ## Notice
 
-This project is independent of Activision and Apple. All trademarks belong to their owners. The downloads contain no game executable, precompiled game translation, maps, music, original game artwork or game license. The menu uses an ImageGen airfield backdrop and reads the foreground silhouettes locally from your IPA. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
+This project is independent of Activision and Apple. All trademarks belong to their owners. The downloads contain no game executable, precompiled game translation, maps, music, original game artwork or game license. The launchers and Hub use original ImageGen airfield artwork. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
 
 Provided as is, without warranties. To the fullest extent permitted by law, contributors disclaim liability for loss or damage arising from use. Mandatory rights remain unaffected.
 

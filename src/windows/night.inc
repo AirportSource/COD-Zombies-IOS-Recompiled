@@ -1,5 +1,4 @@
 /* Menu artwork, embedded as RCDATA in the Windows player. No per-frame rendering. */
-#include "night_sprites.h"
 #include <shlwapi.h>
 #include <dwmapi.h>
 #pragma comment(lib,"gdiplus.lib")
@@ -101,37 +100,6 @@ static void night_chrome(HWND win){
     BOOL dark=TRUE;DwmSetWindowAttribute(win,20,&dark,sizeof dark);
     COLORREF color=RGB(15,16,17);DwmSetWindowAttribute(win,35,&color,sizeof color);
 }
-static void night_cast(unsigned char *pixels,int w,int h,int sw,int ox){
-    static unsigned char alpha[512*116];
-    static int loaded=0;
-    if(!loaded){
-        FILE *file=_wfopen(L"data\\_main.dz",L"rb");
-        loaded=night_masks(file,alpha)?1:-1;
-        if(file)fclose(file);
-    }
-    if(loaded<0)return;
-    /* UV edges, center and height in thousandths of the airfield canvas. */
-    const int group[][6]={
-        {82,139,49,185,900,175},{232,282,416,253,943,236},{0,81,247,340,974,239}
-    };
-    for(int k=0;k<3;k++){
-        const int *s=group[k];
-        int dh=h*s[3]/1000,dw=dh*(s[1]-s[0])/116;
-        int left=ox+sw*s[2]/1000-dw/2,top=h*s[4]/1000-dh;
-        for(int y=0;y<dh&&top+y<h;y++)for(int x=0;x<dw;x++){
-            if(left+x<0||left+x>=w||top+y<0)continue;
-            int u=s[0]*256+x*(s[1]-s[0])*256/dw,v=y*115*256/dh;
-            const unsigned char *src=alpha+(v>>8)*512+(u>>8);
-            int a=src[0]*(256-(u&255))+src[1]*(u&255);
-            int b=src[512]*(256-(u&255))+src[513]*(u&255);
-            int opacity=(a*(256-(v&255))+b*(v&255))>>16;
-            opacity=opacity<145?opacity*7/4:255;
-            opacity=opacity*s[5]/255;
-            unsigned char *q=pixels+4*((top+y)*w+left+x);
-            for(int i=0;i<3;i++)q[i]=(q[i]*(255-opacity)+(10-i)*opacity)/255;
-        }
-    }
-}
 static void night_scene(HDC out,int side,int right,int h){
     night_init();
     int w=side+right;
@@ -154,7 +122,6 @@ static void night_scene(HDC out,int side,int right,int h){
             SetStretchBltMode(scene,HALFTONE);SetBrushOrgEx(scene,0,0,NULL);
             StretchBlt(scene,ox,0,sw,h,art,0,0,bmp.bmWidth,bmp.bmHeight,SRCCOPY);
             SelectObject(art,source);DeleteDC(art);GdiFlush();
-            night_cast(data,w,h,sw,ox);
             for(int x=0;x<w;x++){
                 int dim=x-side+113;
                 dim=dim*3/2;if(dim<0)dim=0;if(dim>180)dim=180;

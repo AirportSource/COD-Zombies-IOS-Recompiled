@@ -1,4 +1,13 @@
-# Windows v0.3.6
+# Windows v0.3.7
+
+The launcher includes the [Community Hub](https://codzrecompiled.win), optional public room reporting and [verified updates](../UPDATES.md). It shares the Android airfield background. Run the new EXE once to reuse an existing verified import. The Hub uses the Microsoft Edge WebView2 Runtime and offers an external browser fallback.
+
+- Installer SHA-256 — `9101197fd3df82a0da6d11d43a3e79d87555bcbbcce309a60980221f10f34137`
+- Player SHA-256 — `71483e2e201adde1ac947badc1cb79208114d70fd0990f34e52ac456d795f0b4`
+- The local installation passed the update and import checks. The simulated updater rejected invalid signatures and modified files, and reused a verified download.
+- Defender found no threats in local scans of the installer and player. Neither file has an Authenticode signature. The release includes a separate ECDSA signature for the updater. SmartScreen may still warn.
+
+## Windows v0.3.6 archive
 
 This guide covers the Windows x64 package. Use your own supported iOS 1.5.0 IPA. Existing verified imports can update in place. Start the new installer, and point any old shortcut at it.
 
@@ -33,4 +42,4 @@ Use Python 3, LLVM, the Windows SDK and the .NET Framework 4 compiler. Run in an
 python packaging/windows/build.py <external-inputs-directory> <empty-output-directory>
 ~~~
 
-The external input directory supplies Tools.zip (checked against the build digest), ZedBridge.ico, and theme/ with original generated artwork, font families and OFL notices, night.rc and title_cache.py. These are separate build inputs. The setup program embeds only the compiler bundle, the player, notices and theme resources. Setup verifies the original files from the user's IPA before local compilation. Do not publish the installation directory or a generated session.dll.
+The external input directory supplies Tools.zip (checked against the build digest), ZedBridge.ico, and theme/ with font families, OFL notices and title_cache.py. The current build reads the artwork from packaging/art and downloads a pinned WebView2 SDK from NuGet. These are separate build inputs. The setup program embeds only the compiler bundle, the player, notices and theme resources. Setup verifies the original files from the user's IPA before local compilation. Do not publish the installation directory or a generated session.dll.

@@ -329,26 +329,11 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
         e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(size)});e.setText(value);box.addView(e);return e;
     }
     private HubReporter hubReporter;
-    private void communitySettings(){
-        LinearLayout form=stack();
-        ScrollView scroll=new ScrollView(this);scroll.addView(form);
-        hint(form,hubReporter.label());
-        if(hubReporter.paired()){
-            hint(form,"Only public games hosted from this launcher are shared. Disconnect to stop future reports.");
-            android.app.Dialog prompt=NightTheme.dialog(this,"Community Hub",scroll,"Back","Unlink",hubReporter::unlink);prompt.show();prompt.getWindow().setLayout(-1,-1);
-            return;
-        }
-        hint(form,"Optional. Share public hosted lobbies, occupancy and match status. Use a trusted HTTPS hub and its one-time code.");
-        EditText url=field(form,"https://your-hub.example","",230);
-        EditText code=field(form,"One-time code","",43);
-        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        CheckBox listed=new CheckBox(this);listed.setTextColor(Color.WHITE);
-        listed.setText("Make my Hub name and match history public");form.addView(listed);
-        android.app.Dialog prompt=NightTheme.dialog(this,"Community Hub",scroll,"Back","Link device",
-            ()->hubReporter.pair(url.getText().toString(),code.getText().toString(),listed.isChecked()));prompt.show();prompt.getWindow().setLayout(-1,-1);
-    }
+    private void communitySettings(){CommunityPanel.open(this,hubReporter);}
     private void coopOptions(LinearLayout box){
-        btn(box,"Community Hub",v->communitySettings());
+        LinearLayout services=new LinearLayout(this);box.addView(services);
+        CommunityPanel.button(this,services,"Community Hub",this::communitySettings);
+        CommunityPanel.button(this,services,"Updates",()->ReleaseUpdates.show(this));
         Spinner network=pick(box,"Network",new String[]{"Internet · Online P2P","Local Network"},prefs.getInt("net",0)==1?1:0);
         LinearLayout inet=stack(),rooms=stack();box.addView(inet);box.addView(rooms);
         btn(inet,"Server Browser",v->{

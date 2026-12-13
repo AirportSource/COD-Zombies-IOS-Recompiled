@@ -1,6 +1,6 @@
 # Zombies Recompiled · Community Hub
 
-A public board for participating hosts. It shows open public lobbies, matches, player profiles, history and map rankings. The game continues to handle matchmaking and gameplay. Nothing has been deployed to a public host. The released game builds do not contain this branch's reporter.
+The [public board](https://codzrecompiled.win) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.7 include the board and optional host reporting. The v0.3.6 builds do not report to the Hub.
 
 ## Preview and tests
 
@@ -61,8 +61,9 @@ Run [SyncProgress.ps1](../src/windows/SyncProgress.ps1) with no options to previ
 On a paired development installation use `-Publish` to send only the previewed fields over HTTPS, or `-Remove` to delete this device's published snapshot. The profile shows the most recently shared linked-device snapshot when listed. Removing one snapshot can reveal a previous snapshot from another linked device. To remove all published save summaries, revoke the profile. Repeating an identical snapshot does not add totals. The stored wave counter is provisional. No snapshot is used to infer a match, award a verified record or identify players on other devices. Android save import is not implemented.
 
 
-- **Windows development build** — Close the game. Run [LinkCommunity.ps1](../src/windows/LinkCommunity.ps1) with `-Origin https://your-hub.example` and optionally `-Listed`. Enter the code at the secure prompt. The packaged runtime reads the per-user DPAPI record at startup. Use `-Unlink` to stop sharing.
-- **Android development builds** — In Co-op Rooms, choose Community Hub, enter the HTTPS address and code, choose profile visibility and link. The app stores the token in private, no-backup storage. Unlink from the same panel. The Java sources depend on the existing Android runner and theme.
+- **Windows and Android** — Choose **Community Hub → Device link**, enter a one-time code from the operator and choose profile visibility. Unlink in the same panel. The game never needs your GitHub token to report a room.
+- **Windows** — Restart the game after linking. The runtime reads the per-user DPAPI record at startup. For a separate development origin, see [LinkCommunity.ps1](../src/windows/LinkCommunity.ps1).
+- **Android** — The app stores the Hub credential in private, no-backup storage.
 
 The paired host sends a new random report ID, map, occupancy, capacity and state after the launcher receives a public room registration. A worker sends updates outside the render thread, normally every 15 seconds. Full waiting rooms are hidden. Reports expire after 45 seconds. A timeout does not imply completion. Unlisted hosts still share anonymous room facts. The integration does not read or forward game credentials, raw game session identifiers, peer addresses or saves. The server sees the network address of HTTP clients.
 

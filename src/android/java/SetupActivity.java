@@ -1,0 +1,165 @@
+package org.codex.codz.nativearm32;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+
+public final class SetupActivity extends Activity {
+    private static final int PICK=29;
+    private static final int INK=0xff131619, RED=0xffac201b, LIGHT=0xfff6f7f8, GRAY=0xffb7bec4;
+    private TextView status;
+    private ProgressBar bar;
+    private Button select;
+    private boolean busy,foreground,launch;
+    private File directory;
+    private HubReporter reporter;
+
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private TextView text(LinearLayout box,String s,float size,int color,boolean bold,int gap){
+        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(gap),0,0);
+        t.setTypeface(NightTheme.body);
+        box.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
+    }
+    private void show(int n,String label){
+        if(isFinishing()||isDestroyed())return;
+        bar.setProgress(n);status.setText(label);
+    }
+    private static Bitmap localArt(Activity a) {
+        try{
+            File f=new File(new File(a.getFilesDir(),"ios150"),"game.jpg");
+            if(f.length()!=77881)return null;
+            BitmapFactory.Options opts=new BitmapFactory.Options();
+            opts.inSampleSize=2;
+            return BitmapFactory.decodeFile(f.getPath(),opts);
+        }catch(RuntimeException ignored){return null;}
+    }
+    static void setGameIcon(Activity a){
+        try{
+            Bitmap art=localArt(a);
+            if(art!=null)a.setTaskDescription(new android.app.ActivityManager.TaskDescription("COD Zombies Recompiled",Bitmap.createScaledBitmap(art,96,96,true),INK));
+        }catch(RuntimeException ignored){}
+    }
+    private void readyToPlay(){
+        if(isFinishing()||isDestroyed())return;
+        busy=false;
+        show(100,"Ready to play");
+        select.setEnabled(true);
+        select.setText("Play");
+        select.setOnClickListener(v->{launch=true;play();});
+        select.requestFocus();
+        try{
+            Bitmap art=localArt(this);
+            if(art==null)return;
+            setGameIcon(this);
+            ShortcutManager manager=getSystemService(ShortcutManager.class);
+            if(manager==null)return;
+            Intent open=new Intent(this,SetupActivity.class).setAction(Intent.ACTION_MAIN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            ShortcutInfo pin=new ShortcutInfo.Builder(this,"play")
+                .setShortLabel("COD Zombies").setLongLabel("COD Zombies Recompiled")
+                .setIcon(Icon.createWithBitmap(art)).setIntent(open).build();
+            try{manager.setDynamicShortcuts(java.util.Collections.singletonList(pin));}
+            catch(RuntimeException ignored){}
+            if(!manager.isRequestPinShortcutSupported())return;
+            Button add=new Button(this);NightTheme.button(add,false);
+            add.setText("Add home shortcut");add.setTextColor(LIGHT);add.setAllCaps(false);
+            add.setTextSize(14);add.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff30353b));
+            android.graphics.drawable.BitmapDrawable badge=new android.graphics.drawable.BitmapDrawable(getResources(),art);
+            badge.setBounds(0,0,dp(31),dp(31));
+            add.setCompoundDrawables(badge,null,null,null);add.setCompoundDrawablePadding(dp(6));
+            add.setOnClickListener(v->{
+                try{if(manager.requestPinShortcut(pin,null))return;}catch(RuntimeException ignored){}
+                show(100,"Shortcut unavailable. Tap Play to continue.");
+            });
+            LinearLayout row=(LinearLayout)select.getParent();
+            select.setLayoutParams(new LinearLayout.LayoutParams(0,dp(56),1));
+            LinearLayout.LayoutParams pinParams=new LinearLayout.LayoutParams(0,dp(56),1.6f);
+            pinParams.leftMargin=dp(8);row.addView(add,pinParams);
+        }catch(RuntimeException ignored){}
+    }
+    private void play(){
+        if(!launch||!foreground||isFinishing()||isDestroyed())return;
+        launch=false;
+        startActivity(new Intent(this,NativeGameActivity.class));finish();
+    }
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        directory=new File(getFilesDir(),"ios150");
+        NightTheme.edgeToEdge(getWindow());
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        NightTheme.Sky sky=new NightTheme.Sky(this);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+        sky.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        FrameLayout root=new FrameLayout(this);scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(24),dp(15),dp(24),dp(15));
+        root.addView(form,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+        form.addView(NightTheme.heading(this,"Game setup"));
+        text(form,"ANDROID ARM32    /    iOS 1.5.0",13,NightTheme.EMBER,true,0).setLetterSpacing(.08f);
+        text(form,"Select your own Call of Duty: Zombies iOS 1.5.0 IPA. The files are verified and stored on this device.",15,GRAY,false,5);
+        status=text(form,"Checking local files…",14,LIGHT,true,15);
+        bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));
+        form.addView(bar,new LinearLayout.LayoutParams(-1,dp(16)));
+        select=new Button(this);NightTheme.button(select,true);
+        select.setText("Select IPA file");select.setBackgroundTintList(android.content.res.ColorStateList.valueOf(RED));
+        select.setEnabled(false);select.setOnClickListener(v->choose());
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);form.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        row.addView(select,new LinearLayout.LayoutParams(-1,dp(52)));
+        text(form,"Independent project. Use only a copy you have the right to use.",12,GRAY,false,6);
+        reporter=new HubReporter(this);
+        LinearLayout extras=new LinearLayout(this);form.addView(extras);
+        CommunityPanel.button(this,extras,"Community Hub",()->CommunityPanel.open(this,reporter));
+        CommunityPanel.button(this,extras,"Updates",()->ReleaseUpdates.show(this));
+        setContentView(sky);
+        ReleaseUpdates.start(this);
+        busy=true;
+        new Thread(()->{
+            boolean ok=GameImport.ready(directory);
+            runOnUiThread(()->{
+                busy=false;
+                if(ok)readyToPlay();
+                else{show(0,"Original game files required");select.setEnabled(true);select.requestFocus();}
+            });
+        },"Verify installation").start();
+    }
+    private void choose(){
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");pick.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+        try{startActivityForResult(pick,PICK);}
+        catch(android.content.ActivityNotFoundException err){show(0,"Install a document picker and try again.");}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null||busy)return;
+        final android.net.Uri uri=data.getData();
+        if(!"content".equals(uri.getScheme())){show(0,"Choose a local file using the document picker.");return;}
+        busy=true;select.setEnabled(false);select.setText("Importing…");
+        new Thread(()->{
+            try(InputStream input=getContentResolver().openInputStream(uri)){
+                GameImport.install(input,getCacheDir(),directory,(n,s)->runOnUiThread(()->show(n,s)));
+                runOnUiThread(this::readyToPlay);
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    busy=false;select.setEnabled(true);select.setText("Select IPA file");
+                    show(0,e instanceof IOException&&e.getMessage()!=null&&e.getMessage().startsWith("Unsupported")?
+                         e.getMessage():"Cannot import this file. Check the IPA and free space.");
+                });
+            }
+        },"Import game files").start();
+    }
+    @Override protected void onResume(){super.onResume();foreground=true;play();}
+    @Override protected void onDestroy(){if(reporter!=null)reporter.close();super.onDestroy();}
+    @Override protected void onPause(){foreground=false;super.onPause();}
+    @Override public void onBackPressed(){if(!busy)super.onBackPressed();}
+}

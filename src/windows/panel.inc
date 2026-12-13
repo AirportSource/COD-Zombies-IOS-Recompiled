@@ -2,6 +2,7 @@
 #include <commctrl.h>
 #pragma comment(lib,"comctl32.lib")
 enum {APPLY=100,FIELD,SLIDER,FPS,SHOWFPS,NOAIM,ADSSLIDER,ROOMS,ROOM_ACTION,SERVER_BROWSER,MOUSE_SLIDER,DEV_PIN,DEV_OPEN,DEV_GOD,DEV_POINTS,DEV_ITEM,PROFILE_BTN,PING_BTN};
+enum {COMMUNITY_BTN=125,UPDATES_BTN};
 enum {RS_NAME=410,RS_MAP,RS_MODE,RS_CREATE,RS_INVITE,RS_JOIN,RS_CODE,RS_COPY,RS_BACK,RS_PLAYERS,RS_QUICK,RS_HOSTNAME,RS_BROWSE,RS_LIST,RS_REFRESH,RS_PUBLIC,RS_ONAME,RS_CONNECT};
 static struct Panel {
     HWND window,slider,ads,mouse,list,edit;
@@ -52,7 +53,7 @@ static void paint_choice(DRAWITEMSTRUCT *draw){
     wchar_t value[96];GetWindowTextW(draw->hwndItem,value,96);
     if(id==PROFILE_BTN&&!panel.type){paint_profile_button(out,bw,bh);return;}
     if(id==SHOWFPS||id==NOAIM||id==PING_BTN){
-        int on=id==SHOWFPS?panel.counter:id==PING_BTN?panel.ping:panel.unassisted;
+        int on=id==SHOWFPS?panel.counter:id==PING_BTN?panel.ping:!panel.unassisted;
         label(out,1,LITE,14,0,bw-110,bh,DT_LEFT,value);
         label(out,0,on?LITE:ASH,bw-114,0,52,bh,DT_RIGHT,on?L"On":L"Off");
         COLORREF track=on?RED:RGB(83,88,93);
@@ -182,6 +183,16 @@ static LRESULT CALLBACK panel_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_COMMAND:{
         int id=LOWORD(wp);
+        if((id==COMMUNITY_BTN||id==UPDATES_BTN)&&HIWORD(wp)==BN_CLICKED){
+            wchar_t path[2048],cmd[2150];
+            DWORD n=GetEnvironmentVariableW(L"CODZ_LAUNCHER_EXE",path,2048);
+            STARTUPINFOW start={.cb=sizeof(start)};PROCESS_INFORMATION proc={0};
+            if(n&&n<2048&&swprintf(cmd,2150,L"\"%ls\" %ls",path,id==COMMUNITY_BTN?L"--hub":L"--updates")>0&&
+               CreateProcessW(path,cmd,NULL,NULL,FALSE,0,NULL,NULL,&start,&proc)){
+                CloseHandle(proc.hThread);CloseHandle(proc.hProcess);
+            }else MessageBoxW(window,L"Open the game through the Recompiled setup EXE to use these services.",L"Zombies Recompiled",MB_OK);
+            return 0;
+        }
 #ifdef CODZ_PUBLIC
         if(id==SERVER_BROWSER&&panel.type!=2&&HIWORD(wp)==BN_CLICKED){
             if(panel.type==1){pending_view=VIEW_BROWSER;finish_panel(APPLY);}
@@ -281,7 +292,8 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
         SendMessageW(panel.list,CB_SETCURSEL,rate_index(rate),0);
         choice(L"FPS   (F3)",SHOWFPS,28,346,228,42);
         choice(L"Ping   (F4)",PING_BTN,264,346,228,42);
-        choice(L"Disable Aim Assist",NOAIM,28,396,width-56,42);
+        choice(L"Aim Assist",NOAIM,28,396,228,42);
+        choice(L"Community Hub",COMMUNITY_BTN,264,396,228,42);
     }else{
         wchar_t txt[64]={0};
         if(initial&&!secret)MultiByteToWideChar(CP_UTF8,0,initial,-1,txt,64);
@@ -291,10 +303,13 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
     }
 
 #ifdef CODZ_PUBLIC
-    if(!type)choice(L"Online Profile",PROFILE_BTN,28,446,width-56,42);
+    if(!type){
+        choice(L"Online Profile",PROFILE_BTN,28,446,width-56,42);
+        choice(L"Updates",UPDATES_BTN,307,496,185,42);
+    }
     if(browser){
         int y=(tools||!type)?496:446;
-        choice(L"Server Browser   (F5)",SERVER_BROWSER,28,y,type?271:width-56,42);
+        choice(L"Server Browser   (F5)",SERVER_BROWSER,28,y,271,42);
         if(type)choice(account_status==ACCOUNT_SAVED?L"Profile Saved":
             account_status==ACCOUNT_DENIED?L"Sign In Again":L"Online Profile",PROFILE_BTN,307,y,185,42);
     }
@@ -342,7 +357,7 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
                 int id=GetDlgCtrlID(GetFocus());
                 if(id==DEV_PIN){SendMessageW(GetDlgItem(p,DEV_OPEN),BM_CLICK,0,0);continue;}
                 if(id>=DEV_OPEN&&id<=DEV_ITEM){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
-                if(id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==ROOMS||id==SERVER_BROWSER){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
+                if(id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==COMMUNITY_BTN||id==UPDATES_BTN||id==ROOMS||id==SERVER_BROWSER){SendMessageW(GetFocus(),BM_CLICK,0,0);continue;}
                 finish_panel(id==IDCANCEL?IDCANCEL:APPLY);break;
             }
         }
@@ -369,7 +384,7 @@ static int live_options_message(MSG *msg){
         }
         if(msg->wParam==VK_RETURN&&!SendMessageW(panel.list,CB_GETDROPPEDSTATE,0,0)){
             int id=GetDlgCtrlID(GetFocus());
-            if(id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==ROOMS||id==SERVER_BROWSER)SendMessageW(GetFocus(),BM_CLICK,0,0);
+            if(id==SHOWFPS||id==NOAIM||id==PING_BTN||id==PROFILE_BTN||id==COMMUNITY_BTN||id==UPDATES_BTN||id==ROOMS||id==SERVER_BROWSER)SendMessageW(GetFocus(),BM_CLICK,0,0);
             else finish_panel(id==IDCANCEL?IDCANCEL:APPLY);
             return 1;
         }

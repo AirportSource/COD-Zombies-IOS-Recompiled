@@ -1,6 +1,6 @@
 # Windows menu changes
 
-Local source changes only. The Windows 0.3.5 package is still on security hold. No game executable or installer was built or launched for this change.
+These checks exercise menu behavior in isolation. For the packaged Windows builds and the earlier v0.3.5 warning, see [Windows checks](../../packaging/windows/README.md).
 
 ## Shortcuts
 
@@ -20,8 +20,8 @@ A running game keeps its own LAN and Online state while a room is configured sep
 - Both the source front end and the IPA-import front end passed Clang syntax checking.
 - The standalone C test in test_views.py extracts the navigation functions from the working sources. It uses simulated menus, windows, signals and profile states. It has no networking or game runtime.
 - The tests passed for F1, F2, F5, repeat keys, six menu or play states, desktop and LAN routing, 96 public and private combinations, manual and automatic starts, an unavailable profile, process startup failure, and cancelling a switch.
-- The source patch was checked against the working files. The development notes describe unreleased changes.
+- The v0.3.7 checks include the Community Hub and Updates button identifiers.
 
 ## Pending live tests
 
-After the security hold is resolved, verify that a second client sees a new public room, can join by name in private mode, and remains connected while the other player opens Settings or Server Browser. Check keyboard focus, controller input, window sizing, and cancellation on a real display.
+Verify that a second client sees a new public room, can join by name in private mode, and remains connected while the other player opens Settings or Server Browser. Check keyboard focus, controller input, window sizing, and cancellation on a real display.

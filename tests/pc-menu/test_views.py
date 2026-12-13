@@ -31,7 +31,7 @@ static struct {int active;} room;
 static struct {HWND window,list; int done;} panel;
 static struct {HWND window;int done,page;} lobby;
 enum {PUB_IDLE=5,PUB_DIRECT,PUB_HANDOFF,BROWSE_MAIN=1,BROWSE_COOP=5,BROWSE_MAP=7};
-enum {APPLY=100,SHOWFPS,NOAIM,PING_BTN,SERVER_BROWSER,PROFILE_BTN,ROOMS};
+enum {APPLY=100,SHOWFPS,NOAIM,PING_BTN,SERVER_BROWSER,PROFILE_BTN,ROOMS,COMMUNITY_BTN,UPDATES_BTN};
 static void directory_stop(void){dir_stops++;}
 static int capture_msg(HWND win,const wchar_t *txt,const wchar_t *title,unsigned flags){
     if(flags&MB_YESNO){answers++;assert(flags&MB_DEFBUTTON2);return confirmation;}
