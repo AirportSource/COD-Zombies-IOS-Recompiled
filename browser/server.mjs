@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {createHmac,randomBytes} from 'node:crypto';
 import {isIP} from 'node:net';
 import {readFile} from 'node:fs/promises';
 import {connect,publicData,history,overview} from './data.mjs';
@@ -49,11 +50,11 @@ async function bounded(fn){
   pending++;
   try{return await fn()}finally{pending--}
 }
-const budgets=new Map();
+const budgets=new Map(),budgetKey=randomBytes(32);
 function accept(req,kind,limit){
   const peer=mode==='postgres'?req.headers['x-real-ip']:req.socket.remoteAddress;
   if(!isIP(peer||''))throw new RequestError(403,'Proxy configuration required');
-  const key=kind+'#'+peer;
+  const key=kind+'#'+createHmac('sha256',budgetKey).update(peer).digest('hex');
   let bucket=budgets.get(key);
   if(!bucket||Date.now()>=bucket.end){
     if(budgets.size>=12000&&!bucket)throw new RequestError(429,'Retry later');
@@ -93,9 +94,10 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
     if(req.method==='POST'&&writer&&paths.has(path)){
       if(req.headers.origin&&req.headers.origin!==(origin||'http://'+req.headers.host))throw new RequestError(403,'Unknown origin');
       if(params.size)throw new RequestError(400,'Use a JSON body');
-      const pair=['/api/enroll','/api/link','/api/transfer'].includes(path);
+      const pair=['/api/enroll','/api/link','/api/transfer','/api/unlink-others'].includes(path);
       accept(req,pair?'pair':'post',pair?10:150);
       const input=await body(req);
+      if(path==='/api/enroll'&&input?.code===undefined&&input?.proof===undefined)accept(req,'new-account',4);
       const result=await bounded(()=>submit(writer,path,input,req.headers.authorization));
       if(!['/api/me','/api/seat','/api/progress','/api/progress/remove'].includes(path))boards.clear();
       return json(200,result);
@@ -130,7 +132,7 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
       return json(e.status,{error:e.message});
     }
     if(e.code==='23505')return json(409,{error:'Conflicting update'});
-    console.error('Request failed',e.code||'internal');
+    console.error('Request failed',/^[A-Z0-9]{5}$/.test(e.code||'')?e.code:'internal');
     return json(503,{error:'Data unavailable'});
   }
 });

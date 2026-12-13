@@ -43,7 +43,7 @@ try{
   const adminTool=verb=>execFileSync(process.execPath,[fileURLToPath(new URL('./devices.mjs',import.meta.url)),verb,'TestOperator'],
     {env:{...process.env,HUB_ADMIN_URL:url.href},encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
   const first=adminTool('create'),second=adminTool('link');
-  assert.equal(first.length,43);
+  assert.match(first,/^HUB-(?:[A-F0-9]{4}-){5}[A-F0-9]{4}$/);
   assert.notEqual(first,second);
   adminTool('revoke');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM hub.invite')).rows[0].n,0);

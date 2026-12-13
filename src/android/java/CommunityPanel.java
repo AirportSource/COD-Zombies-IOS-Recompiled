@@ -26,7 +26,9 @@ final class CommunityPanel {
     }
     static EditText secret(Activity a,LinearLayout box,String hint){
         EditText t=new EditText(a);NightTheme.entry(t);t.setHint(hint);
-        t.setSingleLine(true);t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        t.setSingleLine(true);t.setSaveEnabled(false);
+        t.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         t.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
     }
@@ -37,6 +39,7 @@ final class CommunityPanel {
         Dialog d=NightTheme.dialog(a,"Transfer code",form,"Close",null,null);
         d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         show(d);
+        form.postDelayed(()->{if(d.isShowing())d.dismiss();},600000);
     }
     static void account(Activity a,HubReporter reporter){
         String id=reporter.account(),name=reporter.name();
@@ -60,6 +63,11 @@ final class CommunityPanel {
         if(linked){
             form.addView(row);
             button(a,row,"Transfer code",()->reporter.transfer(id));
+            button(a,row,"Sign out others",()->{
+                TextView warning=new TextView(a);warning.setTextColor(Color.WHITE);
+                warning.setText("Sign out all other installations for "+name+" and cancel pending transfer codes? This installation will remain linked.");
+                show(NightTheme.dialog(a,"Hub security",warning,"Cancel","Confirm",()->reporter.signOutOthers(id)));
+            });
             button(a,row,"Unlink here",()->{
                 TextView info=new TextView(a);info.setTextColor(Color.WHITE);
                 info.setText("Stop sharing on this device for "+name+"? Your Hub history will be kept.");
@@ -70,18 +78,27 @@ final class CommunityPanel {
             return;
         }
         label(a,form,"Leave the code blank for a new profile. A transfer from another device preserves your existing visibility. Never enter a game password.");
-        EditText code=secret(a,form,"Optional transfer code");
+        EditText code=secret(a,form,"HUB- code only (optional)");
+        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
         code.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){listed.setEnabled(s.length()==0);}
             public void afterTextChanged(android.text.Editable e){}
         });
         Dialog dialog=NightTheme.dialog(a,"Hub account",scroll,"Later","Agree and connect",()->{
-            String value=code.getText().toString().trim();code.setText("");
-            reporter.pair(id,value,listed.isChecked(),guests.isChecked());
+            boolean create=code.length()==0;
+            String proof=create?null:HubCode.proof(code.getText().toString());
+            code.setText("");
+            if(!create&&proof==null){
+                Toast.makeText(a,"Invalid HUB- code. Nothing was sent. Generate a code with v0.3.10 or later.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            reporter.pair(id,proof,listed.isChecked(),guests.isChecked());
         });
         form.addView(row);
         button(a,row,"Keep this account offline",()->{reporter.decline(id);dialog.dismiss();});
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(v->code.setText(""));
         show(dialog);
     }
     static void open(Activity a,HubReporter reporter){

@@ -73,7 +73,7 @@ static void paint_panel(HDC out){
     int width=panel.width,entry=panel.type==2;
     night_scene(out,panel.side,width,panel.height);
     night_tally(out,30,23);
-    const wchar_t *title=entry?(panel.secret?L"Password":L"Enter Text"):L"Settings   /   F1";
+    const wchar_t *title=entry?(panel.secret?L"Game password (use a unique one)":L"Enter Text"):L"Settings   /   F1";
     label(out,2,LITE,72,17,entry?width-96:206,46,DT_LEFT,title);
     if(entry){
         label(out,0,ASH,28,63,width-56,24,DT_LEFT,L"PRESS ENTER TO CONFIRM");
@@ -415,7 +415,6 @@ static u32 ask_input(u32 initial,int password){
     SecureZeroMemory(span(answer,256),256);
     if(desktop_rooms)return desktop_rooms->operation==ACCOUNT_EDIT?profile_input(password,answer):answer;
     if(online_answer(password,(char*)span(answer,256)))return answer;
-    fprintf(stderr,"PROFILE requested %s\n",password?"password":"name");
     if(preview){
         if(live_options){panel.done=-1;close_live_options();}
         reset_controls();suspend_sound(1);

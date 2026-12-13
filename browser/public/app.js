@@ -266,7 +266,8 @@ function about(){
  if(!db)return;
  modal(info,'About the data',(db.demo?'<p><strong>Local demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
   '<p>Only public sessions and opted-in player names appear here. A waiting lobby has open slots. An active match has already started.</p>'+
-  '<p>Sign in to Online and select My account in the Community Hub. Each account has its own history. Use a private transfer code from your linked installation to continue on another device. Enable guest sharing to join a host’s history. The host shares live stats. Each guest submits their own result when the game ends.</p>'+
+  '<p>Sign in to Online and select My account in the Community Hub. Each account has its own history. Transfer codes start with HUB- and last ten minutes. Never enter a game password in the Hub. If you lose a device, use Sign out others from a linked installation. Enable guest sharing to join a host’s history. The host shares live stats. Each guest submits their own result when the game ends.</p>'+
+  '<p>The Hub is separate from the external Online service. Use a unique password there. The Hub stores an alias, sharing choices, access token digests, and reported public co-op activity. Public listing is optional. The public site uses a Cloudflare tunnel. The Hub limits requests using temporary pseudonymous counters.</p>'+
   '<p>Sessions expire after 45 seconds without an update. A missing session does not count as a finished game.</p>'+
   '<p>Save progress uses an optional snapshot from a linked device. It is separate from results and never affects rankings.</p><p>Reported totals come from participants. Confirmed records require independent validation. A dash means no value was supplied. Player counts include unlisted squad members.</p>');
 }

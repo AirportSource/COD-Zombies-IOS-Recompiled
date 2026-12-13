@@ -29,8 +29,12 @@ source+=r'''
         SaveAccount(two,(string)alt["token"],false);
         Check(!Regular(AccountBase(two)+".guests")&&AccountKey(one)!=AccountKey(two));
         Check(AccountKey(one.ToLowerInvariant())==null);
-        dynamic transfer=HubRequest("transfer",new {},AccountKey(one));
-        dynamic mobile=HubRequest("enroll",new {name=one,code=(string)transfer["code"],platform="arm32",consent=true},null);
+        dynamic transfer=HubRequest("transfer",new {format=2},AccountKey(one));
+        Check(TransferProof("not-a-code")==null&&TransferProof(new string('A',43))==null);
+        Check(TransferProof("HUB-0000-0000-0000-0000-0000-0000")==null);
+        string proof=TransferProof((string)transfer["code"]);
+        Check(proof!=null);
+        dynamic mobile=HubRequest("enroll",new {name=one,proof,platform="arm32",consent=true},null);
         Check((string)mobile["name"]==one&&(string)mobile["token"]!=token);
         Check((string)HubRequest("me",new {},AccountKey(two))["name"]==two);
         Check((string)HubRequest("me",new {},AccountKey(one))["name"]==one);

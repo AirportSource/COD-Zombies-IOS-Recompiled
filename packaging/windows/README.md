@@ -1,4 +1,12 @@
-# Windows v0.3.9
+# Windows v0.3.10
+
+The launcher checks the transfer format and checksum before contacting the Hub. Redemption sends a single-use proof. Use **Sign out others** to revoke other Hub links for the current profile. This does not sign out the external Online account.
+
+- Installer SHA-256 — `db90d5e52e213a0d5c1777f2376bfd6057db09e87782c53147f476f52b610894`
+- Player SHA-256 — `84aa988fe898464020621b6d89087e6da81af22cb1738b5b7edf0a61f46d47bb`
+- Microsoft Defender found no threats in local scans of these two files. The signed ECDSA update receipt binds the installer to this version. There is no Authenticode publisher signature. SmartScreen may still warn.
+
+## Windows v0.3.9 archive
 
 The Hub now asks each Online account separately before sharing results. Switch accounts without sharing history between them. Use a transfer code to continue on another installation. Public update checks no longer need a saved GitHub credential.
 

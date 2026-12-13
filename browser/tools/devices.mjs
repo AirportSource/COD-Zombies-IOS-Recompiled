@@ -33,7 +33,7 @@ try {
     await revokeAll(db, name);
     console.log('Profile unlisted. All devices and outstanding codes revoked.');
   } else {
-    const code = await issue(db, name, verb === 'link');
+    const code = await issue(db, name, verb === 'link',true);
     console.error('One use only. Share privately. Expires in ten minutes.');
     console.log(code);
   }

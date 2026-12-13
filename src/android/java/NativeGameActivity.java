@@ -536,9 +536,14 @@ public final class NativeGameActivity extends Activity implements SurfaceHolder.
             edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (flags==1?android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD:android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
             edit.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
             edit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-            String entryTitle=(flags==1?"Password":initial==null||initial.isEmpty()?"Enter text":initial);
+            String entryTitle=(flags==1?"Game password — use a unique one":initial==null||initial.isEmpty()?"Enter text":initial);
             android.app.Dialog dialog=NightTheme.dialog(this,entryTitle,edit,"Cancel","Confirm",()->answer.set(edit.getText().toString()));
-            dialog.setOnDismissListener(d->{settingsOpen=false;nativeActive(foreground);done.countDown();});
+            if(flags==1){
+                edit.setSaveEnabled(false);
+                edit.setImeOptions(edit.getImeOptions()|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+                dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            }
+            dialog.setOnDismissListener(d->{edit.setText("");settingsOpen=false;nativeActive(foreground);done.countDown();});
             dialog.setOnKeyListener((d,key,event)->{
                 if(key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER||key==KeyEvent.KEYCODE_BUTTON_A){if(event.getAction()==KeyEvent.ACTION_UP){answer.set(edit.getText().toString());dialog.dismiss();}return true;}
                 if(key==KeyEvent.KEYCODE_BUTTON_B){if(event.getAction()==KeyEvent.ACTION_UP)dialog.dismiss();return true;}return false;

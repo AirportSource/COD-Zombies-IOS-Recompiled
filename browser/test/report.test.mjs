@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {connect,history,publicData} from '../data.mjs';
 import {directoryPage,livePage} from '../directory.mjs';
 import {issue,submit,sweep,revokeAll,erase} from '../reports.mjs';
@@ -170,6 +170,41 @@ export async function multiAccount(owner,reader,writer){
  await assert.rejects(call('me',{},a.token),{status:401});
  assert.equal((await call('me',{},same.token)).name,a.name);
  await erase(owner,a.name);await erase(owner,b.name);
+ await security(owner,writer);
+}
+async function security(owner,writer){
+ const call=(method,body,key)=>submit(writer,'/api/'+method,body,key?'Bearer '+key:undefined);
+ const hex=t=>createHash('sha256').update(t).digest('hex');
+ const proof=code=>{
+   assert.match(code,/^HUB-(?:[0-9A-F]{4}-){5}[0-9A-F]{4}$/);
+   const raw=code.slice(4).replaceAll('-',''),data=raw.slice(0,20);
+   assert.equal(raw.slice(20),hex('CODZ/check/2/'+data).slice(0,4).toUpperCase());
+   return hex('CODZ/proof/2/'+data);
+ };
+ const name='SecurityCheck',req={name,platform:'arm64',consent:true};
+ const primary=await call('enroll',{...req,listed:false});
+ const token=primary.token;
+ const other=await call('enroll',{...req,name:'SecurityControl',listed:false});
+ await assert.rejects(call('enroll',{...req,password:'not-a-password'}),{status:400});
+ await assert.rejects(call('enroll',{...req,code:'not-a-password'}),{status:400});
+ const t=await call('transfer',{format:2},token),p=proof(t.code);
+ const stored=hex('CODZ/store/2/'+p);
+ assert.equal((await owner.query('SELECT count(*)::int AS n FROM hub.invite WHERE digest=$1',[stored])).rows[0].n,1);
+ await assert.rejects(call('enroll',{...req,proof:stored}),{status:401});
+ await assert.rejects(call('enroll',{...req,proof:p,code:t.code}),{status:400});
+ await assert.rejects(call('enroll',{...req,proof:p,name:'SecurityControl'}),{status:401});
+ const second=await call('enroll',{...req,platform:'windows',proof:p});
+ await assert.rejects(call('enroll',{...req,proof:p}),{status:401});
+ const third=await call('enroll',{...req,platform:'arm32',proof:proof(await issue(owner,name,true,true))});
+ const pending=proof((await call('transfer',{format:2},second.token)).code);
+ await assert.rejects(call('unlink-others',{},token),{status:400});
+ await assert.rejects(call('unlink-others',{confirm:true}),{status:401});
+ assert.equal((await call('unlink-others',{confirm:true},token)).revoked,2);
+ assert.equal((await call('me',{},token)).name,name);
+ assert.equal((await call('me',{},other.token)).name,other.name);
+ for(const lost of [second,third])await assert.rejects(call('me',{},lost.token),{status:401});
+ await assert.rejects(call('enroll',{...req,proof:pending}),{status:401});
+ await erase(owner,name);await erase(owner,other.name);
 }
 if(!process.env.HUB_INTEGRATION) test('Separate game accounts, consent, transfers, visibility and shared history',async()=>{
  const db=await connect('local','write',{});

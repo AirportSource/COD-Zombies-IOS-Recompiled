@@ -16,7 +16,7 @@ stub=r'''
     static void Fetch(string route,string reader,Stream dest,long limit){
         if(reader!="")throw new Exception("Public request sent private credentials");
         if(route=="latest"){
-            var fixture=new {tag_name="v0.3.9",draft=false,prerelease=false,body="Stable\r\n"+signature+"\r\n",
+            var fixture=new {tag_name="v0.3.10",draft=false,prerelease=false,body="Stable\r\n"+signature+"\r\n",
                 assets=new[]{ new {name=AssetName,state="uploaded",digest="sha256:"+Hash(asset),size=new FileInfo(asset).Length,id=10} }};
             var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(fixture));
             dest.Write(raw,0,raw.Length);
@@ -32,7 +32,7 @@ harness=r'''
 using System;
 using System.IO;
 using System.Security.Cryptography;
-[assembly:System.Reflection.AssemblyVersion("0.3.8.0")]
+[assembly:System.Reflection.AssemblyVersion("0.3.9.0")]
 partial class Setup {
     static readonly string Root=Environment.CurrentDirectory;
     static string Hash(string path){
@@ -48,8 +48,8 @@ partial class Setup {
         asset=args[0];signature="missing";
         if(!CheckUpdate(true).Contains("refused")||transfers!=0)throw new Exception("unsigned");
         signature=File.ReadAllText("receipt").Trim();
-        if(ValidRelease("v0.3.10",Hash(asset),signature.Split(' ')[1]))throw new Exception("version binding");
-        if(ValidRelease("v0.3.8",Hash(asset),signature.Split(' ')[1]))throw new Exception("rollback");
+        if(ValidRelease("v0.3.11",Hash(asset),signature.Split(' ')[1]))throw new Exception("version binding");
+        if(ValidRelease("v0.3.9",Hash(asset),signature.Split(' ')[1]))throw new Exception("rollback");
         bad=true;
         try{Console.WriteLine(CheckUpdate(true));throw new Exception("tamper");}catch(InvalidDataException){}
         bad=false;
@@ -57,7 +57,7 @@ partial class Setup {
         Console.WriteLine(CheckUpdate(true));
         if(Cached()==null||transfers!=2)throw new Exception("cache");
         if(!CheckUpdate(true).Contains("ready")||transfers!=2)throw new Exception("redownload");
-        File.AppendAllText(Path.Combine(Cache,"v0.3.9.exe"),"changed");
+        File.AppendAllText(Path.Combine(Cache,"v0.3.10.exe"),"changed");
         if(Cached()!=null)throw new Exception("cache tamper");
         Console.WriteLine("Receipt, version binding, tamper rejection and cache reuse passed.");
     }
@@ -65,7 +65,7 @@ partial class Setup {
 '''
 with tempfile.TemporaryDirectory() as d:
     work=Path(d)
-    args=['pwsh.exe','-NoProfile','-File',src/'SignRelease.ps1','-Installer',installer,'-Version','0.3.9']
+    args=['pwsh.exe','-NoProfile','-File',src/'SignRelease.ps1','-Installer',installer,'-Version','0.3.10']
     (work/'receipt').write_bytes(sp.check_output(args))
     (work/'Updates.cs').write_text(text[:start]+stub+text[end:],encoding='utf-8')
     (work/'Test.cs').write_text(harness,encoding='utf-8')

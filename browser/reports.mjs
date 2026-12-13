@@ -16,19 +16,28 @@ function fields(body,keys){
 }
 async function one(tx,sql,params=[]){return (await tx.query(sql,params)).rows[0]}
 
+// New clients validate the checksum offline. Only a domain-separated
+// one-use proof goes over HTTPS. The database holds a second digest so
+// credentials cannot be used by presenting the stored digest itself.
+function checkedInvite(){
+  const payload=randomBytes(10).toString('hex').toUpperCase();
+  const check=digest('CODZ/check/2/'+payload).slice(0,4).toUpperCase();
+  return {code:'HUB-'+(payload+check).match(/.{4}/g).join('-'),
+    stored:digest('CODZ/store/2/'+digest('CODZ/proof/2/'+payload))};
+}
 // This is an operator command, never an HTTP endpoint. Adding a device to
 // an existing profile requires the explicit "link" operation.
-export async function issue(db,name,existing=false){
+export async function issue(db,name,existing=false,checked=false){
   requireThat(typeof name==='string'&&validName.test(name));
   return db.transaction(async tx=>{
     const account=await one(tx,'SELECT id FROM hub.player WHERE lower(name)=lower($1) FOR UPDATE',[name]);
     requireThat(existing?account:!account,409,existing?'Unknown profile':'Name is in use');
     const id=account?.id||randomUUID();
     if(!account)await tx.query('INSERT INTO hub.player(id,name) VALUES($1,$2)',[id,name]);
-    const code=fresh();
+    const entry=checked?checkedInvite():{code:fresh()};
     await tx.query('DELETE FROM hub.invite WHERE player_id=$1 OR expires<=now()',[id]);
-    await tx.query("INSERT INTO hub.invite VALUES($1,$2,now()+interval '10 minutes')",[digest(code),id]);
-    return code;
+    await tx.query("INSERT INTO hub.invite VALUES($1,$2,now()+interval '10 minutes')",[entry.stored||digest(entry.code),id]);
+    return entry.code;
   });
 }
 export async function revokeAll(db,name){
@@ -59,21 +68,27 @@ export async function erase(db,name){
 // A name is never proof of ownership. Enrolment can create a new Hub
 // identity only. Existing history requires a one-use handoff or an operator.
 async function enroll(tx,b){
-  fields(b,['name','platform','consent','listed','code']);
+  fields(b,['name','platform','consent','listed','code','proof']);
   requireThat(typeof b.name==='string'&&validName.test(b.name)&&b.consent===true);
   requireThat(['windows','arm32','arm64'].includes(b.platform));
   let player;
-  if(b.code===undefined){
+  if(b.code===undefined&&b.proof===undefined){
     requireThat(typeof b.listed==='boolean');
     player=await one(tx,'INSERT INTO hub.player(id,name,listed) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name,listed',
       [randomUUID(),b.name,b.listed]);
     requireThat(player,409,'Use a transfer code for an existing profile');
   }else{
-    requireThat(b.listed===undefined&&typeof b.code==='string');
-    const code=b.code.replace(/[ -]/g,'').toUpperCase();
-    requireThat(/^[A-F0-9]{20}$/.test(code),400,'Invalid transfer format');
-    const invite=await one(tx,'DELETE FROM hub.invite WHERE digest=$1 AND expires>now() RETURNING player_id',
-      [digest('account:'+code)]);
+    requireThat(b.listed===undefined);
+    let stored;
+    if(b.proof!==undefined){
+      requireThat(b.code===undefined&&typeof b.proof==='string'&&/^[0-9a-f]{64}$/.test(b.proof));
+      stored=digest('CODZ/store/2/'+b.proof);
+    }else{
+      // Legacy v0.3.9 clients only. Never issue a v2 code in this namespace.
+      requireThat(typeof b.code==='string'&&/^(?:[A-Fa-f0-9]{4}[ -]?){4}[A-Fa-f0-9]{4}$/.test(b.code));
+      stored=digest('account:'+b.code.replace(/[ -]/g,'').toUpperCase());
+    }
+    const invite=await one(tx,'DELETE FROM hub.invite WHERE digest=$1 AND expires>now() RETURNING player_id',[stored]);
     requireThat(invite,401,'Invalid or expired transfer');
     player=await one(tx,'SELECT id,name,listed FROM hub.player WHERE id=$1 AND name=$2',[invite.player_id,b.name]);
     // Transaction rollback leaves the code usable on the correct account.
@@ -85,13 +100,15 @@ async function enroll(tx,b){
   return {token,name:player.name,listed:player.listed};
 }
 async function transfer(tx,dev,b){
-  fields(b,[]);
+  fields(b,['format']);
+  requireThat(b.format===undefined||b.format===2);
   const p=await one(tx,'SELECT name FROM hub.player WHERE id=$1 FOR UPDATE',[dev.player_id]);
   const secret=randomBytes(10).toString('hex').toUpperCase();
+  const entry=b.format===2?checkedInvite():{code:secret.match(/.{4}/g).join('-'),stored:digest('account:'+secret)};
   await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[dev.player_id]);
   await tx.query("INSERT INTO hub.invite(digest,player_id,expires) VALUES($1,$2,now()+interval '10 minutes')",
-    [digest('account:'+secret),dev.player_id]);
-  return {name:p.name,code:secret.match(/.{4}/g).join('-'),expiresIn:600};
+    [entry.stored,dev.player_id]);
+  return {name:p.name,code:entry.code,expiresIn:600};
 }
 async function link(tx,b){
   fields(b,['code','platform','listed','name']);
@@ -219,7 +236,7 @@ export function validateProgress(b){
   requireThat(b.maps.reduce((n,m)=>n+m.kills,0)===b.kills);
   return b;
 }
-export const paths=new Set(['/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
+export const paths=new Set(['/api/unlink-others','/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
 export async function submit(db,path,b,header){
   requireThat(paths.has(path),404,'Unknown path');
   return db.transaction(async tx=>{
@@ -229,6 +246,17 @@ export async function submit(db,path,b,header){
     const dev=await one(tx,'SELECT id,player_id FROM hub.device WHERE token_hash=$1 AND revoked IS NULL FOR UPDATE',[digest(header.slice(7))]);
     requireThat(dev,401,'Invalid device');
     if(path==='/api/transfer')return transfer(tx,dev,b);
+    if(path==='/api/unlink-others'){
+      fields(b,['confirm']);requireThat(b.confirm===true);
+      await tx.query('SELECT id FROM hub.player WHERE id=$1 FOR UPDATE',[dev.player_id]);
+      await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[dev.player_id]);
+      const other=await tx.query('UPDATE hub.device SET revoked=now() WHERE player_id=$1 AND id<>$2 AND revoked IS NULL RETURNING id',[dev.player_id,dev.id]);
+      for(const row of other.rows){
+        await tx.query('DELETE FROM hub.progress WHERE device_id=$1',[row.id]);
+        await tx.query("UPDATE hub.match SET state='abandoned',ended=now() WHERE device_id=$1 AND state IN ('waiting','playing') AND source='reported'",[row.id]);
+      }
+      return {revoked:other.rows.length};
+    }
     if(path==='/api/me'){
       fields(b,[]);
       const player=await one(tx,'SELECT name,listed FROM hub.player WHERE id=$1',[dev.player_id]);

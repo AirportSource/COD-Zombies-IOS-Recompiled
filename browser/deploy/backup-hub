@@ -1,0 +1,29 @@
+#!/bin/bash
+# The server holds only the age recipient. Encrypted files are not restorable
+# without the operator's private identity. Never write clear dumps to disk.
+set -euo pipefail
+umask 077
+cd /var/backups/community-hub
+exec 8>.backup.lock
+flock -n 8 || exit 1
+available=$(df -k --output=avail . | tail -1)
+size=$(psql -X -Atqc "SELECT pg_database_size(current_database()) / 1024" -d community)
+if (( available < 1024*1024+size )); then echo 'Not enough backup space' >&2; exit 1; fi
+out=community-$(date -u +%Y%m%dT%H%M%SZ).dump.age
+[[ ! -e $out ]]
+tmp=$(mktemp .pending.XXXXXXXX)
+pipe=$(mktemp -d .verify.XXXXXXXX)
+trap 'rm -f -- "$tmp" "$pipe/check"; rmdir -- "$pipe"' EXIT
+mkfifo "$pipe/check"
+pg_restore --file=/dev/null < "$pipe/check" &
+checker=$!
+pg_dump --no-password --format=custom --lock-wait-timeout=5s -d community |
+    tee "$pipe/check" | age -R /etc/community-hub-backup.pub > "$tmp"
+wait "$checker"
+[[ -s $tmp ]]
+mv -n -- "$tmp" "$out"
+mapfile -t old < <(find . -maxdepth 1 -type f -name 'community-????????T??????Z.dump.age' -printf '%f\n' | sort -r | tail -n +8)
+for f in "${old[@]}"; do
+    if [[ "$f" =~ ^community-[0-9]{8}T[0-9]{6}Z\.dump\.age$ ]]; then rm -- "$f"; fi
+done
+printf 'Validated encrypted backup %s\n' "$out"

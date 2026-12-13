@@ -80,6 +80,18 @@ partial class Setup {
             }
         }
     }
+    static string HubHash(string value){
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes(value))).Replace("-","").ToLowerInvariant();
+    }
+    static string TransferProof(string raw){
+        string code=raw.Trim().ToUpperInvariant();
+        if(!Regex.IsMatch(code,@"\AHUB-(?:[A-F0-9]{4}-){5}[A-F0-9]{4}\z"))return null;
+        string hex=code.Substring(4).Replace("-","");
+        string payload=hex.Substring(0,20);
+        if(HubHash("CODZ/check/2/"+payload).Substring(0,4)!=hex.Substring(20).ToLowerInvariant())return null;
+        return HubHash("CODZ/proof/2/"+payload);
+    }
     static void AccountDialog(Form owner,bool automatic){
         string name=HubName;
         if(name==""){
@@ -103,22 +115,24 @@ partial class Setup {
             box.Controls.Add(listed);box.Controls.Add(guests);
             var action=new FlowLayoutPanel{AutoSize=true,MaximumSize=new Size(500,0)};
             if(!linked){
-                box.Controls.Add(new Label{AutoSize=true,Text="Transfer code from another device (leave blank for a new profile)",Margin=new Padding(3,12,3,4)});
-                var code=Secret(box);
+                box.Controls.Add(new Label{AutoSize=true,Text="HUB- code only. Leave blank to register. Never enter a password.",Margin=new Padding(3,12,3,4)});
+                var code=Secret(box);code.MaxLength=64;
                 code.TextChanged+=(s,e)=>{listed.Enabled=code.Text.Trim()=="";status.Text=listed.Enabled?"":"Your existing profile visibility will be preserved.";};
                 box.Controls.Add(action);
                 ServiceButton(action,"Agree and connect",async (s,e)=>{
-                    bool share=guests.Checked,expose=listed.Checked;string value=code.Text.Trim();
+                    bool share=guests.Checked,expose=listed.Checked,create=code.Text.Length==0;
+                    string proof=create?null:TransferProof(code.Text);
+                    code.Clear();
+                    if(!create&&proof==null){
+                        status.Text="Invalid HUB- code. Nothing was sent. Generate a new code with v0.3.10 or later.";return;
+                    }
                     action.Enabled=false;status.Text="Connecting...";
                     try{
                         string token=await Task.Run(()=>{
                             object body;
-                            string endpoint="enroll";
-                            if(value=="")body=new {name,platform="windows",consent=true,listed=expose};
-                            else if(Regex.IsMatch(value,@"\A[A-Za-z0-9_-]{43}\z")){
-                                endpoint="link";body=new {name,code=value,platform="windows",listed=expose};
-                            }else body=new {name,platform="windows",consent=true,code=value};
-                            dynamic data=HubRequest(endpoint,body,null);
+                            if(create)body=new {name,platform="windows",consent=true,listed=expose};
+                            else body=new {name,platform="windows",consent=true,proof};
+                            dynamic data=HubRequest("enroll",body,null);
                             if((string)data["name"]!=name)throw new InvalidDataException();
                             return (string)data["token"];
                         });
@@ -153,9 +167,25 @@ partial class Setup {
                 });
                 ServiceButton(action,"Transfer code",async(s,e)=>{
                     action.Enabled=false;
-                    try{dynamic info=await Task.Run(()=>HubRequest("transfer",new {},key));
-                        if(!f.IsDisposed)status.Text="For "+name+" only. Valid once for 10 minutes. Keep it private.\n"+(string)info["code"];}
+                    try{dynamic info=await Task.Run(()=>HubRequest("transfer",new {format=2},key));
+                        if(!f.IsDisposed){
+                            string value=(string)info["code"];
+                            if(TransferProof(value)==null)throw new InvalidDataException();
+                            status.Text="Private code for "+name+" only. Expires in 10 minutes.\n"+value;
+                            var clear=new System.Windows.Forms.Timer{Interval=600000};
+                            clear.Tick+=(a,b)=>{clear.Dispose();if(!f.IsDisposed&&status.Text.EndsWith(value))status.Text="Code expired.";};
+                            f.FormClosed+=(a,b)=>clear.Dispose();clear.Start();
+                        }}
                     catch{if(!f.IsDisposed)status.Text="Could not generate a transfer code.";}
+                    finally{if(!f.IsDisposed)action.Enabled=true;}
+                });
+                ServiceButton(action,"Sign out others",async(s,e)=>{
+                    if(MessageBox.Show(f,"Sign out other installations for "+name+" and cancel pending transfer codes? This PC will stay linked.","Hub security",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                    action.Enabled=false;
+                    try{
+                        dynamic data=await Task.Run(()=>HubRequest("unlink-others",new {confirm=true},key));
+                        if(!f.IsDisposed)status.Text="Other sessions revoked: "+(int)data["revoked"]+". Outstanding codes cancelled.";
+                    }catch{if(!f.IsDisposed)status.Text="Could not revoke sessions. Check your connection.";}
                     finally{if(!f.IsDisposed)action.Enabled=true;}
                 });
                 ServiceButton(action,"Unlink here",async(s,e)=>{

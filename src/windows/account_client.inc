@@ -35,7 +35,7 @@ static LRESULT CALLBACK account_proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         label(dc,2,LITE,72,16,365,45,DT_LEFT,L"Online Profile");
         label(dc,0,ASH,28,69,410,23,DT_LEFT,L"ONLINE NAME");
         label(dc,0,ASH,28,151,410,23,DT_LEFT,L"PASSWORD");
-        label(dc,0,account.hint?ORANGE:ASH,28,226,412,29,DT_LEFT,account.hint?account.hint:L"Use your existing community account. Saved by the game.");
+        label(dc,0,account.hint?ORANGE:ASH,28,226,412,29,DT_LEFT,account.hint?account.hint:L"External game service. Use a unique password.");
         rectfill(dc,28,304,412,1,TILE);
         EndPaint(win,&ps);return 0;
     }
