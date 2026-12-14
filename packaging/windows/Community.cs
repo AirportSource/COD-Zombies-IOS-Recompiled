@@ -15,6 +15,10 @@ using Microsoft.Web.WebView2.WinForms;
 partial class Setup {
     const string HubSite="https://codzrecompiled.win";
     static string HubName="";
+    // Exit code that tells the game's launcher an update has started, so the
+    // old launcher closes instead of staying open beside the new version.
+    const int UpdateStartedExit=10;
+    static bool UpdateStarted;
     static string AccountBase(string name){
         if(!Regex.IsMatch(name,@"\A[A-Za-z0-9_-]{2,30}\z"))throw new InvalidDataException();
         return Path.Combine(Root,"community-"+BitConverter.ToString(Encoding.ASCII.GetBytes(name)).Replace("-",""));
@@ -250,9 +254,10 @@ partial class Setup {
             }).Dock=DockStyle.Fill;
             ServiceButton(actions,"Install Update",(s,e)=>{
                 if(!Regular(Receipt)){status.Text="No verified update ready. Select Check Now.";return;}
-                if(OfferUpdate(true))f.Close();
+                if(OfferUpdate(true)){UpdateStarted=true;f.Close();}
             }).Dock=DockStyle.Fill;
-            if(owner==null)Application.Run(f);else f.ShowDialog(owner);
+            if(owner==null)Application.Run(f);
+            else{f.ShowDialog(owner);if(UpdateStarted&&!owner.IsDisposed)owner.Close();}
         }
     }
     // Load only the embedded SDK files. No device credentials enter the WebView.
@@ -265,7 +270,8 @@ partial class Setup {
             ServiceButton(tools,"Open in browser",(s,e)=>Process.Start(new ProcessStartInfo(HubSite){UseShellExecute=true}));
             f.Controls.Add(tools);
             f.Shown+=(s,e)=>LoadBoard(f);
-            if(owner==null)Application.Run(f);else f.ShowDialog(owner);
+            if(owner==null)Application.Run(f);
+            else{f.ShowDialog(owner);if(UpdateStarted&&!owner.IsDisposed)owner.Close();}
         }
     }
     static bool sdkLoaded;

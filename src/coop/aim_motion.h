@@ -7,6 +7,7 @@
 typedef struct {
     uint32_t player;
     double right,forward,rem_x,rem_z;
+    unsigned ms;
 } AimMotion;
 
 static inline void aim_motion_input(AimMotion *a,uint32_t player,double right,double forward,
@@ -16,6 +17,26 @@ static inline void aim_motion_input(AimMotion *a,uint32_t player,double right,do
     double step=.50*walk_speed*ms/1000./fmax(1.,hypot(right,forward));
     a->right=right*step;
     a->forward=forward*step;
+    a->ms=ms;
+}
+
+// Same carry for any local velocity, given in world units per second
+// along the player's right and forward axes.
+static inline void aim_motion_velocity(AimMotion *a,uint32_t player,double right,double forward,
+                                       unsigned ms){
+    if(!player||(!right&&!forward)||ms>200){*a=(AimMotion){0};return;}
+    if(a->player!=player)*a=(AimMotion){.player=player};
+    a->right=right*ms/1000.;
+    a->forward=forward*ms/1000.;
+    a->ms=ms;
+}
+
+// The engine applies the step one frame after the input. When frame times
+// vary, as with an uncapped frame rate, scale it to the frame applying it.
+static inline void aim_motion_retime(AimMotion *a,unsigned ms){
+    if(!a->ms||!ms||ms>200||ms==a->ms)return;
+    double k=(double)ms/a->ms;
+    a->right*=k;a->forward*=k;a->ms=ms;
 }
 
 static inline int aim_motion_step(AimMotion *a,uint32_t player,int cos_yaw,int sin_yaw,int *x,int *z){

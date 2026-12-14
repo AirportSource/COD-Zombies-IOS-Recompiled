@@ -6,6 +6,9 @@ static RECT desktop;
 static HMONITOR launch_monitor;
 typedef struct {int x,y,w,h;} GameRect;
 static GameRect canvas,guest_view,guest_clip;
+/* Client pixels outside the screen, per side. See window_target. */
+static RECT offscreen,fitted_offscreen;
+static int display_placed;
 static void display_init(void){
     MONITORINFO m={.cbSize=sizeof m};
     if(launch_monitor&&GetMonitorInfoW(launch_monitor,&m))desktop=m.rcMonitor;
@@ -22,13 +25,15 @@ static void display_init(void){
 }
 static void fit_display(int width,int height){
     if(width<1||height<1)return;
-    w=width;h=height;
-    int cw=w,ch=h;
-    if(abs(w*320-h*game_width)>h){
-        if(w*320>h*game_width)cw=max(1,MulDiv(h,game_width,320));
-        else ch=max(1,MulDiv(w,320,game_width));
+    w=width;h=height;fitted_offscreen=offscreen;
+    int vw=max(1,w-offscreen.left-offscreen.right),vh=max(1,h-offscreen.top-offscreen.bottom);
+    int cw=vw,ch=vh;
+    if(abs(vw*320-vh*game_width)>vh){
+        if(vw*320>vh*game_width)cw=max(1,MulDiv(vh,game_width,320));
+        else ch=max(1,MulDiv(vw,320,game_width));
     }
-    canvas=(GameRect){(w-cw)/2,(h-ch)/2,cw,ch};
+    /* GL rows count from the bottom of the client area. */
+    canvas=(GameRect){offscreen.left+(vw-cw)/2,offscreen.bottom+(vh-ch)/2,cw,ch};
     fprintf(stderr,"DISPLAY pixels=%dx%d logical=%dx320 canvas=%d,%d %dx%d\n",w,h,game_width,canvas.x,canvas.y,cw,ch);
 }
 static GameRect raster(GameRect g){
@@ -72,19 +77,41 @@ static void verify_screen(void){
 static void confine_mouse(void){
     RECT r;GetClientRect(wnd,&r);MapWindowPoints(wnd,NULL,(POINT*)&r,2);ClipCursor(&r);
 }
+/* Windows and the graphics driver treat a borderless window that exactly
+ * covers a screen as exclusive full screen. With more than one screen, each
+ * focus change between screens switches it in or out of that mode, so the
+ * screens flash and the whole desktop stalls. There, extend the window one
+ * pixel past an edge with no neighbouring screen and draw the game in the
+ * visible part. One screen keeps the exact fit. */
+static RECT window_target(RECT screen){
+    RECT r=screen;offscreen=(RECT){0};
+    if(!preview||GetSystemMetrics(SM_CMONITORS)<2)return r;
+    RECT beyond[4]={{screen.left,screen.bottom,screen.right,screen.bottom+1},
+                    {screen.right,screen.top,screen.right+1,screen.bottom},
+                    {screen.left,screen.top-1,screen.right,screen.top},
+                    {screen.left-1,screen.top,screen.left,screen.bottom}};
+    int side=0;
+    for(int i=0;i<4;i++)if(!MonitorFromRect(&beyond[i],MONITOR_DEFAULTTONULL)){side=i;break;}
+    if(side==0){r.bottom++;offscreen.bottom=1;}
+    else if(side==1){r.right++;offscreen.right=1;}
+    else if(side==2){r.top--;offscreen.top=1;}
+    else{r.left--;offscreen.left=1;}
+    return r;
+}
 static void display_update(int resize){
     if(!wnd||IsIconic(wnd))return;
-    if(resize){
+    if(resize||(preview&&!display_placed)){
         HMONITOR monitor=MonitorFromWindow(wnd,MONITOR_DEFAULTTONEAREST);
         MONITORINFO m={.cbSize=sizeof m};
         RECT now;GetWindowRect(wnd,&now);
-        if(GetMonitorInfoW(monitor,&m)&&!EqualRect(&now,&m.rcMonitor)){
-            RECT r=m.rcMonitor;
-            SetWindowPos(wnd,NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOZORDER|SWP_NOACTIVATE);
+        if(GetMonitorInfoW(monitor,&m)){
+            RECT r=window_target(m.rcMonitor);display_placed=1;
+            if(!EqualRect(&now,&r))
+                SetWindowPos(wnd,NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOZORDER|SWP_NOACTIVATE);
         }
     }
     RECT r;GetClientRect(wnd,&r);
-    if(r.right>0&&r.bottom>0&&(r.right!=w||r.bottom!=h)){
+    if(r.right>0&&r.bottom>0&&(r.right!=w||r.bottom!=h||!EqualRect(&offscreen,&fitted_offscreen))){
         fit_display(r.right,r.bottom);
         if(wglGetCurrentContext()){game_raster(guest_view,0);game_raster(guest_clip,1);}
     }

@@ -8,6 +8,12 @@ static double wall(void){
 }
 static void reset_timer(void){if(pacer)timeEndPeriod(1);}
 static double elapsed_origin;
+/* Behind another window, often on a second screen, an uncapped game would
+ * keep the GPU busy and slow the whole desktop. */
+enum {BACKGROUND_FPS=60};
+static u32 paced_rate(void){
+    return preview&&!focused&&(!rate||rate>BACKGROUND_FPS)?BACKGROUND_FPS:rate;
+}
 static uint64_t game_origin;
 static int realtime(void){return preview||getenv("CODZ_PACED")!=NULL||!rate;}
 static void sync_time(void){
@@ -29,14 +35,15 @@ static void step_clock(void){
     double now=wall();
     if(realtime()){
         if(!pacer){pacer=timeBeginPeriod(1)==TIMERR_NOERROR;atexit(reset_timer);}
-        if(rate){
+        u32 pace=paced_rate();
+        if(pace){
             if(!deadline||now-deadline>.06)deadline=now;
             if(now<deadline){
                 double left=deadline-now;
                 if(left>.0015)Sleep((DWORD)(left*1000-.7));
                 while((now=wall())<deadline)SwitchToThread();
             }
-            deadline+=1./rate;
+            deadline+=1./pace;
         }
         sync_time();
     }else{

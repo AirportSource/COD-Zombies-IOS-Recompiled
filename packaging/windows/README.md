@@ -1,6 +1,6 @@
-# Windows v0.3.17
+# Windows v0.3.18
 
-The stable installer reuses the verified session and original archives. It derives the five updated archives under `data/arsenal-0.3.17` and verifies each before launching. The earlier files remain available. The launcher retains the existing Windows profile and settings directory and opens Hub and Updates through the installed setup.
+The stable installer reuses the verified session and original archives. It derives the five updated archives under `data/arsenal-0.3.18` and verifies each before launching. The earlier files remain available. The launcher retains the existing Windows profile and settings directory and opens Hub and Updates through the installed setup.
 
 - Installer SHA-256 — `400b072ab8d07b7d7aedade95e2d98190000592c74db708d3d2b9b0861560e92`
 - Player SHA-256 — `8d0c41a6416edf91280e1fda84fa1e5fd7b97549311dc4046a86c918719b897f`

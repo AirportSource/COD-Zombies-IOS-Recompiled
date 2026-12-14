@@ -28,20 +28,62 @@ def host(cache):
         if s.count(old)!=1:raise ValueError("Unexpected player source: "+old)
         s=s.replace(old,new)
     edit('#include "profiles.h"',weapon_speed.even((bank/"profiles.h").read_text(encoding="utf-8")))
+    # Community Hub and Updates run in the setup EXE. When it reports that an
+    # update has started (exit code 10), close this launcher so only the new
+    # version stays open.
+    edit('static void profile_poll(HWND win){','''static HANDLE service_process;
+static void service_poll(HWND win){
+    DWORD code=0;
+    if(!service_process||!GetExitCodeProcess(service_process,&code)||code==STILL_ACTIVE)return;
+    CloseHandle(service_process);service_process=NULL;KillTimer(win,746);
+    if(code==10&&!panel.type)panel.done=-1;
+}
+static void profile_poll(HWND win){''')
+    edit('case WM_TIMER:if(wp==745)profile_poll(window);return 0;',
+         'case WM_TIMER:if(wp==745)profile_poll(window);if(wp==746)service_poll(window);return 0;')
+    edit('''               CreateProcessW(path,cmd,NULL,NULL,FALSE,0,NULL,NULL,&start,&proc)){
+                CloseHandle(proc.hThread);CloseHandle(proc.hProcess);''','''               CreateProcessW(path,cmd,NULL,NULL,FALSE,0,NULL,NULL,&start,&proc)){
+                CloseHandle(proc.hThread);
+                if(service_process)CloseHandle(service_process);
+                service_process=proc.hProcess;SetTimer(window,746,250,NULL);''')
     edit('static void movement(float x,float y){','''#include "../coop/aim_motion.h"
 static AimMotion pc_aim;
 int pc_local_pad(u32 pad){return pad&&local_player().pad==pad;}
 void pc_move_delta(u32 player,u32 transform,u32 delta){
     if(!playing||player!=pc_aim.player)return;
+    u32 clock=rd(0xa15088);
+    if(clock)aim_motion_retime(&pc_aim,rd(clock+28));
     int x,z;
     if(aim_motion_step(&pc_aim,player,(int)rd(transform+20),(int)rd(transform+44),&x,&z)){
         word(delta)=(u32)x;word(delta+8)=(u32)z;
     }
 }
+/* iOS 1.5.0 rounds each frame's step down three times: stick times speed,
+ * times frame time, then the turn into world space. Short frames lose up to
+ * a unit per axis, so above 200 FPS walking slows and strafing speed depends
+ * on direction. Use the game's own walk and sprint speeds, including surface,
+ * crouch and backward scaling, and carry the remainder between frames. */
+static int pc_stick[2];
+static int pc_native_speed(u32 pad,u32 slot){
+    u32 entry=rd(pad+slot);
+    return entry?(int)invoke(0x10d198,invoke(0x2353fc,pad,rd(entry+16),0,0),0,0,0):0;
+}
+static void pc_walk_motion(Local loc,u32 status,unsigned ms){
+    u32 pad=loc.pad,player=rd(rd(pad+0xe0)+0x98);
+    int sx=pc_stick[0],sy=pc_stick[1];
+    if(player!=loc.player||rd(player+0xf0)!=status||status>1||(!sx&&!sy)){pc_aim=(AimMotion){0};return;}
+    int strafe=pc_native_speed(pad,0x58+4*status),forward=pc_native_speed(pad,0x34+4*status);
+    if(sy<0)forward=(int)(((int64_t)forward*(int)rd(rd(pad+0xc4)+16))>>12);
+    // Speeds are units per millisecond in 1/4096 steps; a full stick is 4096.
+    const double rate=1000./4096./4096.;
+    aim_motion_velocity(&pc_aim,loc.player,sx*rate*strafe,sy*rate*forward,ms);
+}
 static void movement(float x,float y){''')
-    edit('        movement(x,y);','''        aim_motion_input(&pc_aim,status==2?loc.player:0,x,y,
-                     POSE_WALK*pose.speed*ar_move(),elapsed);
-        movement(x,y);''')
+    edit('    ACCESS(int16_t,args+6)=(int16_t)lroundf(y*s);',
+         '    ACCESS(int16_t,args+6)=(int16_t)lroundf(y*s);\n    pc_stick[0]=ACCESS(int16_t,args+4);pc_stick[1]=ACCESS(int16_t,args+6);')
+    edit('        movement(x,y);','''        movement(x,y);
+        if(status==2)aim_motion_input(&pc_aim,loc.player,x,y,POSE_WALK*pose.speed*ar_move(),elapsed);
+        else pc_walk_motion(loc,status,elapsed);''')
     # Pause still draws the frozen viewmodel. Keep its exact ADS/run pose.
     edit('    int active=loc.player&&loc.phase==0;',
          '''    int active=loc.player&&loc.phase==0;

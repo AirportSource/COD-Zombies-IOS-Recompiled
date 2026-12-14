@@ -95,10 +95,9 @@ def desktop_profile(s):
     s=once(s,'account.hint=L"Checking your account with the Online service...";',
            'account.hint=account.creating?L"Creating your Online account...":L"Checking your account with the Online service...";')
     s=once(s,'ACCOUNT_CONFLICT,ACCOUNT_OFFLINE};','ACCOUNT_CONFLICT,ACCOUNT_OFFLINE};\n#define ACCOUNT_RECHECK 9')
-    s=once(s,'    if(status==ACCOUNT_CONFLICT||status==ACCOUNT_DENIED||status==ACCOUNT_OFFLINE){',
-           '''    if(status==ACCOUNT_RECHECK)
-        MessageBoxW(owner,L"Registration could not be verified. Try signing in with the new name. If it is taken, choose another name.",L"Online Profile",MB_OK|MB_ICONINFORMATION);
-    if(status==ACCOUNT_CONFLICT||status==ACCOUNT_DENIED||status==ACCOUNT_OFFLINE){''')
+    # Players saw the post sign-up check fail after every sign-up, so show no
+    # warning. The launcher checks the profile again and the Online Profile
+    # button shows whether the new account is signed in.
     s=once(s,'if(now>account.until||!network_ready){finish_account(ACCOUNT_OFFLINE);',
            'if(now>account.until||!network_ready){finish_account(account.creating&&account.step>=7?ACCOUNT_RECHECK:ACCOUNT_OFFLINE);')
     s=once(s,'int page=profile_page();','int page=profile_page(),form=account.creating?27:16;')

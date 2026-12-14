@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("COD Zombies Recompiled")]
-[assembly: AssemblyVersion("0.3.17.0")]
+[assembly: AssemblyVersion("0.3.18.0")]
 [assembly: AssemblyProduct("COD Zombies Recompiled")]
 partial class Setup : Form {
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"COD-Zombies-Recompiled");
@@ -384,10 +384,10 @@ partial class Setup : Form {
             if(args.Length==2&&(args[0]=="--hub"||args[0]=="--hub-welcome")){
                 AccountBase(args[1]);HubName=args[1];
                 if(args[0]=="--hub-welcome")AccountDialog(null,true);else Board(null);
-                return 0;
+                return UpdateStarted?UpdateStartedExit:0;
             }
-            if(args.Length==1&&args[0]=="--hub"){Board(null);return 0;}
-            if(args.Length==1&&args[0]=="--updates"){UpdateDialog(null);return 0;}
+            if(args.Length==1&&args[0]=="--hub"){Board(null);return UpdateStarted?UpdateStartedExit:0;}
+            if(args.Length==1&&args[0]=="--updates"){UpdateDialog(null);return UpdateStarted?UpdateStartedExit:0;}
             if(args.Length==0&&OfferUpdate(false))return 0;
             using(var gate=new Mutex(false,@"Local\COD-Zombies-Recompiled.v1.setup")){
                 try{if(!gate.WaitOne(0)){if(!cli)MessageBox.Show("Setup is already running.","COD Zombies Recompiled");return 8;}}catch(AbandonedMutexException){}
