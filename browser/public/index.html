@@ -1,19 +1,355 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zombies Recompiled · Community Hub</title>
-<link rel="icon" href="/art/mark.svg"><link rel="stylesheet" href="/style.css">
-<script type="module" src="/app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zombies Recompiled · Zombies for iOS 1.5.0 on Windows and Android</title>
+<meta name="description" content="An unofficial, non-commercial project that runs the iOS 1.5.0 release of Zombies on Windows x64 and Android. Bring your own IPA. Five maps, online and LAN co-op for up to 4 players, verified updates.">
+<meta name="theme-color" content="#0e0f11">
+<link rel="canonical" href="https://codzrecompiled.win/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Zombies Recompiled">
+<meta property="og:url" content="https://codzrecompiled.win/">
+<meta property="og:title" content="Zombies Recompiled · Zombies for iOS 1.5.0 on Windows and Android">
+<meta property="og:description" content="Run your own copy of the iOS 1.5.0 game on Windows x64 and Android. Five maps, online and LAN co-op, verified updates.">
+<meta property="og:image" content="https://codzrecompiled.win/art/social.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/art/mark.svg">
+<link rel="preload" href="/art/barlowcondensed-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/art/rubikdirt-caps.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/home.css">
+<script src="/home.js"></script>
 </head>
 <body>
-<header><div class="wrap bar">
- <a class="brand" href="#overview"><img src="/art/mark.svg" alt="" width="43" height="43"><div>ZOMBIES<small>RECOMPILED</small></div></a>
- <nav aria-label="Community"><a href="#overview">Overview</a><a href="#matches">Matches</a><a href="#rankings">Leaderboards</a><a href="#players">Players</a></nav>
- <div class="tools"><button id="search" aria-label="Find a player"></button><button id="source">Loading</button></div>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="i-win" viewBox="0 0 24 24"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></symbol>
+ <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 2.5h10a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V4A1.5 1.5 0 0 1 7 2.5zM10.5 18.5h3"/></symbol>
+ <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M6.5 10l5.5 5.5 5.5-5.5M4 20.5h16"/></symbol>
+ <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+ <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+ <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2.5 6 2.5 6-2.5v14.5L15 20.5 9 18 3 20.5zM9 3.5V18M15 6v14.5"/></symbol>
+ <symbol id="i-users" viewBox="0 0 24 24"><path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h3a4.5 4.5 0 0 1 4.5 4.5V20M5.5 7.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M16.5 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a4.5 4.5 0 0 1 3 4.3V20"/></symbol>
+ <symbol id="i-lan" viewBox="0 0 24 24"><path d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4"/></symbol>
+ <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 8l9-4.5L21 8v9l-9 4.5L3 17zM3 8l9 4.5L21 8M12 12.5v9"/></symbol>
+ <symbol id="i-perk" viewBox="0 0 24 24"><path d="M10 2.5h4M10.5 2.5v4.2L7 10.5V20a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20v-9.5l-3.5-3.8V2.5M7 14h10"/></symbol>
+ <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.9 4.4a2.5 2.5 0 0 1-4.3 1.2L14.5 16h-5l-2.2 2.6A2.5 2.5 0 0 1 3 17.4L2.1 13A5 5 0 0 1 7 7zM7.5 10v4M5.5 12h4M15.5 11h.01M17.5 13h.01"/></symbol>
+ <symbol id="i-screen" viewBox="0 0 24 24"><path d="M3 4.5h18v12H3zM8.5 20.5h7M12 16.5v4"/></symbol>
+ <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-4L3 9m0 0V3m0 6h6M4 14a8 8 0 0 0 14 4l3-3m0 0v6m0-6h-6"/></symbol>
+ <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 3h12v5c0 4-2 7-6 7S6 12 6 8zM6 5H2.5v2A4.5 4.5 0 0 0 7 11.5M18 5h3.5v2a4.5 4.5 0 0 1-4.5 4.5M12 15v4M7.5 21h9"/></symbol>
+ <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.3 8.6-8 10-4.7-1.4-8-5.2-8-10v-6zM8.5 12l2.5 2.5 4.5-5"/></symbol>
+ <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2.5h8l4.5 4.5v14.5H6zM14 2.5V7h4.5M9 12h6M9 16h6"/></symbol>
+ <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 17.5H2zM12 10v4.5M12 17.5h.01"/></symbol>
+ <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap topbar">
+ <a class="brand" href="/" aria-label="Zombies Recompiled home"><img src="/art/mark.svg" alt="" width="38" height="38"><span>ZOMBIES<small>RECOMPILED</small></span></a>
+ <nav class="sitenav" aria-label="Sections">
+  <a href="#download">Download</a><a href="#coop">Co-op</a><a href="#features">Features</a><a href="#how">How it works</a><a href="#start">Get started</a><a href="#faq">FAQ</a>
+ </nav>
+ <div class="toplinks">
+  <a class="btn small ghost" href="/hub">Community Hub</a>
+  <a class="btn small ghost" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled"><svg class="ic"><use href="#i-code"/></svg>GitHub</a>
+ </div>
 </div></header>
-<main><div id="notice" role="status"></div><div id="screen"><div class="wrap loading">Loading the community board…</div></div></main>
-<footer class="wrap"><span>Zombie<span class="red">s</span> Recompiled · Unofficial community project</span><button id="about">About the data</button></footer>
-<dialog id="find" aria-label="Find a player"><div class="modal"></div></dialog>
-<dialog id="info" aria-label="Details"><div class="modal"></div></dialog>
-<noscript>Enable JavaScript to browse the player database.</noscript>
+
+<main id="main">
+<section class="hero" aria-labelledby="hero-title">
+ <img class="hero-art" src="/art/airfield-hub.webp" width="2172" height="724" alt="" fetchpriority="high">
+ <div class="wrap hero-copy">
+  <a class="release" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.15"><b>v0.3.15</b><span class="long">Latest stable release · Launcher and controls</span><span class="short">Latest stable release</span><svg class="ic"><use href="#i-arrow"/></svg></a>
+  <h1 id="hero-title">Zombies Recompiled</h1>
+  <p class="tagline">The iOS 1.5.0 game on Windows &amp; Android</p>
+  <p class="lead">An unofficial, non-commercial project for the iOS 1.5.0 release. Play solo, or team up with up to three friends online or on your local network, from a Windows PC or an Android phone. Bring your own IPA. Everything is prepared on your device.</p>
+  <div class="cta">
+   <a class="btn primary" href="#download"><svg class="ic"><use href="#i-down"/></svg>Download</a>
+   <a class="btn ghost" href="#coop"><svg class="ic"><use href="#i-users"/></svg>Play co-op</a>
+  </div>
+  <ul class="facts" aria-label="At a glance">
+   <li>Co-op up to 4 players</li><li>Online &amp; LAN</li><li>5 maps</li><li>Windows x64 &amp; Android</li>
+  </ul>
+ </div>
+</section>
+
+<section class="band" id="download" aria-labelledby="download-title">
+ <div class="wrap">
+  <div class="head">
+   <p class="kicker">Download</p>
+   <h2 id="download-title">Pick your platform</h2>
+   <p>Every build imports the same iOS 1.5.0 IPA. The links below always point to the latest stable release on GitHub.</p>
+  </div>
+  <div class="platforms">
+   <article class="platform">
+    <svg class="pic"><use href="#i-win"/></svg>
+    <h3>Windows x64</h3>
+    <p class="req">Windows 10 or 11, 64-bit</p>
+    <p>On the first import, the game’s ARM code is recompiled into x86-64 and kept on disk. Later launches start from that cache.</p>
+    <a class="btn primary wide" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Windows-x64.exe"><svg class="ic"><use href="#i-down"/></svg>Windows installer (.exe)</a>
+    <p class="note"><svg class="ic"><use href="#i-alert"/></svg>The EXE has no Authenticode signature, so SmartScreen may warn. Keep Windows security checks on.</p>
+   </article>
+   <article class="platform">
+    <svg class="pic"><use href="#i-phone"/></svg>
+    <h3>Android ARM64</h3>
+    <p class="req">Android 8 or later, 64-bit devices</p>
+    <p>Translates the game’s ARM and Thumb code into AArch64 in memory when the engine starts. Required on devices that only run 64-bit apps.</p>
+    <a class="btn primary wide" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM64.apk"><svg class="ic"><use href="#i-down"/></svg>ARM64 APK</a>
+    <p class="note">The two APKs install separately, each with its own storage.</p>
+   </article>
+   <article class="platform">
+    <svg class="pic"><use href="#i-phone"/></svg>
+    <h3>Android ARM32</h3>
+    <p class="req">Android 8 or later, 32-bit app support</p>
+    <p>Runs the game’s ARM and Thumb code directly on the processor. The device must be able to start a 32-bit process.</p>
+    <a class="btn primary wide" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/latest/download/COD-Zombies-Recompiled-Android-ARM32.apk"><svg class="ic"><use href="#i-down"/></svg>ARM32 APK</a>
+    <p class="note">Not for devices that only run 64-bit apps.</p>
+   </article>
+  </div>
+  <div class="byo">
+   <svg class="pic"><use href="#i-file"/></svg>
+   <div>
+    <h3>Game files are not included</h3>
+    <p>You need your own copy of <strong>Zombies for iOS, version 1.5.0</strong> (.ipa). No second IPA or audio pack is needed. The IPA, the maps, your profiles and the locally translated game code stay on your device and are never part of a download.</p>
+   </div>
+   <a class="more" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases">All releases and notes<svg class="ic"><use href="#i-out"/></svg></a>
+  </div>
+ </div>
+</section>
+
+<section class="band coop" id="coop" aria-labelledby="coop-title">
+ <div class="wrap">
+  <div class="coopgrid">
+   <div class="coopcopy">
+    <p class="kicker">Co-op</p>
+    <h2 id="coop-title">Survive together</h2>
+    <p>Up to four players in the same match. Host a room online or on your local network, and mix Windows PCs and Android phones in one squad.</p>
+    <div class="coopcta">
+     <a class="btn primary" href="#play-together">How to host</a>
+     <a class="btn ghost" href="/hub#matches">See live rooms<svg class="ic"><use href="#i-arrow"/></svg></a>
+    </div>
+   </div>
+   <figure class="squadmap" aria-labelledby="squadmap-cap">
+    <div class="tier svc"><b>Online service</b><span>Sign-in and rooms</span></div>
+    <ol class="slots" aria-label="Up to four players">
+     <li class="hostslot"><span class="who"><svg class="ic"><use href="#i-win"/></svg><svg class="ic"><use href="#i-phone"/></svg></span><b>Host</b><span>PC or Android</span></li>
+     <li><span class="who"><svg class="ic"><use href="#i-users"/></svg></span><b>Guest</b><span>Player 2</span></li>
+     <li><span class="who"><svg class="ic"><use href="#i-users"/></svg></span><b>Guest</b><span>Player 3</span></li>
+     <li><span class="who"><svg class="ic"><use href="#i-users"/></svg></span><b>Guest</b><span>Player 4</span></li>
+    </ol>
+    <p class="p2p">Game data travels directly between players</p>
+    <div class="tier hubtier"><b>Community Hub</b><span>Public matches and shared results. It never relays movement.</span></div>
+    <figcaption id="squadmap-cap">How a co-op match connects</figcaption>
+   </figure>
+  </div>
+  <ul class="coopcards">
+   <li><svg class="pic"><use href="#i-users"/></svg><h3>Online rooms</h3><p>Pick a target of 2, 3 or 4 players and the room starts when it is full. Or choose <b>Manual</b> and start when you are ready.</p></li>
+   <li><svg class="pic"><use href="#i-map"/></svg><h3>Server Browser</h3><p>Guests open the <b>Server Browser</b> to see compatible rooms for the selected map, then join a waiting room. On Windows, press <kbd>F5</kbd>.</p></li>
+   <li><svg class="pic"><use href="#i-lan"/></svg><h3>LAN and One Window</h3><p>Use <b>Host LAN</b> and <b>Join LAN</b> on the same network. One Window plays co-op for 2 to 4 players over LAN.</p></li>
+   <li><svg class="pic"><use href="#i-phone"/></svg><h3>PC and phone together</h3><p>A public match between a Windows PC and an Android ARM64 phone was tested, with each side taking a turn as host.</p></li>
+  </ul>
+  <p class="coopnote"><svg class="ic"><use href="#i-alert"/></svg>Everyone needs the same version. Co-op needs a direct connection between players, so a room you can see may still be unreachable.</p>
+ </div>
+</section>
+
+<section class="band alt" id="features" aria-labelledby="features-title">
+ <div class="wrap">
+  <div class="head">
+   <p class="kicker">Features</p>
+   <h2 id="features-title">What’s in the game</h2>
+  </div>
+  <ul class="features">
+   <li><svg class="pic"><use href="#i-map"/></svg><h3>Five maps</h3><p>Nacht der Untoten, Verrückt, Shi No Numa, Der Riese and One Window, all from the map dropdown.</p></li>
+   <li><svg class="pic"><use href="#i-box"/></svg><h3>Bigger Mystery Box</h3><p>28 additional weapons on all five maps, with sounds, animations and upgrades. Starting equipment and wall buys stay unchanged.</p></li>
+   <li><svg class="pic"><use href="#i-perk"/></svg><h3>Mule Kick</h3><p>4,000 points for a third weapon slot, alongside the four original perks.</p></li>
+   <li><svg class="pic"><use href="#i-pad"/></svg><h3>Your controls</h3><p>Keyboard, mouse and XInput controllers on Windows. Touch and controllers on Android.</p></li>
+   <li><svg class="pic"><use href="#i-screen"/></svg><h3>Display options</h3><p>Frame-rate target, field of view and ADS FOV scale. Android adds render-height modes of 100%, 80%, 65% or Auto.</p></li>
+   <li><svg class="pic"><use href="#i-update"/></svg><h3>Verified updates</h3><p>The launcher checks for a new stable release, verifies the download’s size and SHA-256, and asks before installing.</p></li>
+  </ul>
+ </div>
+</section>
+
+<section class="band" id="how" aria-labelledby="how-title">
+ <div class="wrap">
+  <div class="head">
+   <p class="kicker">How it works</p>
+   <h2 id="how-title">One IPA, three ways to run it</h2>
+   <p>The iOS program uses ARM and Thumb instructions with 32-bit addresses. The project keeps the game’s memory conventions and picks an execution path that fits your processor.</p>
+  </div>
+  <ol class="flow">
+   <li class="step">
+    <span class="tag">Input</span>
+    <h3>Your IPA 1.5.0</h3>
+    <p>The same file for all three platforms. It holds the game program and its resources.</p>
+   </li>
+   <li class="step">
+    <span class="tag">Local check</span>
+    <h3>Required files</h3>
+    <p>The importer opens the IPA, finds the expected files in <code>Payload/kiwi.app</code> and checks the size and SHA-256 of each one: the <code>kiwi</code> program, the shared <code>_main.dz</code> archive and the map archives.</p>
+   </li>
+   <li class="step paths">
+    <span class="tag">Execution</span>
+    <div class="path"><h3><svg class="ic"><use href="#i-win"/></svg>Windows x64</h3><p>Static recompilation. ARM blocks are translated into C, compiled to x86-64 with Clang and linked by LLD into <code>session.dll</code>. The Windows program verifies this library before using it.</p></div>
+    <div class="path"><h3><svg class="ic"><use href="#i-phone"/></svg>Android ARM32</h3><p>Direct execution. A loader places the Mach-O segments at their expected addresses and redirects platform calls to Android.</p></div>
+    <div class="path"><h3><svg class="ic"><use href="#i-phone"/></svg>Android ARM64</h3><p>In-memory translation. ARM and Thumb code becomes AArch64 blocks at engine start. The 32-bit addresses become offsets in a reserved memory area.</p></div>
+   </li>
+  </ol>
+  <div class="cards">
+   <article>
+    <h3>Graphics, sound and input</h3>
+    <p>A compatibility layer answers the engine’s S3E calls. Windows maps OpenGL ES to OpenGL through WGL and sends audio to WinMM. Android uses EGL with OpenGL ES 1.1, decodes PVRTC textures on the CPU and plays sound through AAudio.</p>
+   </article>
+   <article>
+    <h3>Any screen shape</h3>
+    <p>The game works on a logical height of 320 units. The width follows your screen’s aspect ratio, between 400 and 1,280 units. Menus and touch input use the same coordinates.</p>
+   </article>
+   <article>
+    <h3>Co-op between players</h3>
+    <p>The Online service handles profiles and lobbies. One player hosts and devices exchange game data directly over UDP. The Community Hub only receives stats and never relays movement.</p>
+   </article>
+   <article>
+    <h3>Smoother remote players</h3>
+    <p>Positions that arrive in bursts are spread over several frames from a short history of up to 32 positions. Smoothing only affects drawing, not the simulation or the real network delay.</p>
+   </article>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="start" aria-labelledby="start-title">
+ <div class="wrap">
+  <div class="head">
+   <p class="kicker">Get started</p>
+   <h2 id="start-title">From IPA to round one</h2>
+  </div>
+  <div class="startgrid">
+   <ol class="steps">
+    <li><h3>Get your IPA</h3><p>Use your own Zombies for iOS 1.5.0 IPA. Renaming another version will not work, because every file is checked.</p></li>
+    <li><h3>Install</h3><p>Run the Windows installer, or install the APK that matches your phone.</p></li>
+    <li><h3>Import</h3><p>Select the IPA. The launcher checks it locally. Windows compiles the game once and Android prepares the data on the device. The first map load can take longer. Next time, the verified files are reused.</p></li>
+    <li><h3>Play</h3><p>Choose a map from the dropdown and select <b>Play Solo</b>.</p></li>
+   </ol>
+   <div class="side">
+    <article class="box" id="play-together">
+     <h3><svg class="ic"><use href="#i-users"/></svg>Play together</h3>
+     <ol>
+      <li>Everyone uses the same version. Under <b>Online Profile</b>, select <b>Sign in</b> or <b>Create account</b>, with one community account per player.</li>
+      <li>Everyone selects the same map. The host picks <b>Manual</b> or 2, 3 or 4 players, then <b>Host Online</b>.</li>
+      <li>Guests open the <b>Server Browser</b> and select the waiting room.</li>
+     </ol>
+     <p>On a local network, use <b>Host LAN</b> and <b>Join LAN</b>.</p>
+    </article>
+    <article class="box">
+     <h3><svg class="ic"><use href="#i-pad"/></svg>Keys on Windows</h3>
+     <dl class="keys">
+      <dt><kbd>F5</kbd></dt><dd>Server Browser</dd>
+      <dt><kbd>F4</kbd></dt><dd>Latency counter</dd>
+      <dt><kbd>F3</kbd></dt><dd>FPS counter</dd>
+      <dt><kbd>F1</kbd> <kbd>F2</kbd></dt><dd>Settings</dd>
+     </dl>
+     <p>On Android, press <b>Select / View</b> on a controller, or hold the top centre of the screen to open settings.</p>
+    </article>
+    <article class="box">
+     <h3><svg class="ic"><use href="#i-update"/></svg>Staying up to date</h3>
+     <p>The launcher looks for a new stable release at startup, then waits six hours before checking again. Open <b>Updates</b> and select <b>Check Now</b>, then <b>Install Update</b>. No GitHub account is needed. Your import, profile and settings are kept.</p>
+    </article>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band hubband" id="community" aria-labelledby="community-title">
+ <div class="wrap hubwrap">
+  <div>
+   <p class="kicker">Community</p>
+   <h2 id="community-title">The Community Hub</h2>
+   <p>Browse public lobbies, matches, player profiles, match history and map rankings without signing in. To take part, sign in to Online and choose <b>My account</b> in the in-game Hub.</p>
+   <a class="btn primary" href="/hub">Open the Community Hub<svg class="ic"><use href="#i-arrow"/></svg></a>
+  </div>
+  <ul class="ticks">
+   <li><svg class="ic"><use href="#i-check"/></svg>Everything is opt-in. Public listing, guest results and achievement sharing are separate choices.</li>
+   <li><svg class="ic"><use href="#i-check"/></svg>The Hub never asks for your game password.</li>
+   <li><svg class="ic"><use href="#i-check"/></svg>Private co-op and LAN games stay off the board.</li>
+   <li><svg class="ic"><use href="#i-check"/></svg>Scores are sent by the game clients and are not independently verified.</li>
+  </ul>
+ </div>
+</section>
+
+<section class="band" id="status" aria-labelledby="status-title">
+ <div class="wrap">
+  <div class="head">
+   <p class="kicker">Status</p>
+   <h2 id="status-title">Where the project stands</h2>
+  </div>
+  <div class="statusgrid">
+   <article class="box">
+    <h3>Tested</h3>
+    <ul>
+     <li>Public co-op on Nacht der Untoten between a Windows PC and an Android ARM64 phone, each taking a turn as host. The live view and both histories showed the same match.</li>
+     <li>Both Android builds passed 50 isolated zombie-navigation cases each.</li>
+     <li>Remote-movement smoothing is tested with irregular arrivals, losses and direction changes from 30 to 240 FPS.</li>
+    </ul>
+    <p class="fine">From the v0.3.8 test notes. A full co-op game on ARM32 was still to be confirmed.</p>
+   </article>
+   <article class="box">
+    <h3>Known limits</h3>
+    <ul>
+     <li>Co-op needs a direct connection between players. A visible room can still be unreachable.</li>
+     <li>If the host leaves, the match cannot move to another player.</li>
+     <li>Windows may show a SmartScreen warning. Avoid v0.3.5, which triggered a Defender detection.</li>
+     <li>Switching between the ARM32 and ARM64 APK creates a separate installation.</li>
+    </ul>
+   </article>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="faq" aria-labelledby="faq-title">
+ <div class="wrap narrow">
+  <div class="head">
+   <p class="kicker">FAQ</p>
+   <h2 id="faq-title">Questions</h2>
+  </div>
+  <div class="faq">
+   <details><summary>Is the game included?</summary><p>No. You import your own Zombies for iOS 1.5.0 IPA, which the downloads do not contain. No game license is provided.</p></details>
+   <details><summary>Which IPA version works?</summary><p>Only the iOS 1.5.0 release. The importer checks the size and SHA-256 of every required file, so a renamed file from another version will be refused.</p></details>
+   <details><summary>Which Android APK should I install?</summary><p>ARM64 works on 64-bit devices and is required on phones that only run 64-bit apps. ARM32 needs a device that can still start 32-bit processes. The two APKs have different IDs and separate storage.</p></details>
+   <details><summary>Why does Windows show a SmartScreen warning?</summary><p>The EXE has no Authenticode signature. Updates installed by the launcher are checked against a signed release receipt and the file’s SHA-256. Keep Windows security checks enabled.</p></details>
+   <details><summary>Will an update keep my progress?</summary><p>Yes. An update reuses your verified import and keeps your profile and settings. Stay on the same installation and the same Android architecture.</p></details>
+   <details><summary>Does the Community Hub need my game password?</summary><p>No. The Hub never asks for it. Use a unique password for the external Online service.</p></details>
+   <details><summary>Is this an official Activision or Apple product?</summary><p>No. It is an unofficial, non-commercial project, independent of Activision and Apple.</p></details>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="credits" aria-labelledby="credits-title">
+ <div class="wrap creditgrid">
+  <div>
+   <p class="kicker">Credits</p>
+   <h2 id="credits-title">Built on open work</h2>
+   <ul class="plain">
+    <li><a href="https://github.com/aurelioochoa/codwawzpc">codwawzpc</a> (MPL 2.0): platform adapters and achievement metadata.</li>
+    <li><a href="https://github.com/Producdevity/cod-boz-port">cod-boz-port</a> by Producdevity (MIT): S3E, networking, DNS-SD and audio adaptations.</li>
+    <li>LZMA SDK headers by Igor Pavlov (public domain).</li>
+    <li>Barlow Condensed and Rubik Dirt fonts (SIL Open Font License).</li>
+   </ul>
+   <a class="more" href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/tree/main/licenses">Component notices<svg class="ic"><use href="#i-out"/></svg></a>
+  </div>
+  <div class="legal">
+   <h3>Notice</h3>
+   <p>This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. No game license is provided. Only use files you are authorized to use, and do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.</p>
+   <p>Provided as is, without warranties.</p>
+  </div>
+ </div>
+</section>
+</main>
+
+<footer class="foot"><div class="wrap footbar">
+ <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30"><span>ZOMBIES<small>RECOMPILED</small></span></a>
+ <nav aria-label="Footer">
+  <a href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled">GitHub</a>
+  <a href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases">Releases</a>
+  <a href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/blob/main/packaging/UPDATES.md">Update guide</a>
+  <a href="/hub">Community Hub</a>
+ </nav>
+ <p>Unofficial, non-commercial community project.</p>
+</div></footer>
 </body></html>
