@@ -94,6 +94,22 @@ partial class Setup {
         if(HubHash("CODZ/check/2/"+payload).Substring(0,4)!=hex.Substring(20).ToLowerInvariant())return null;
         return HubHash("CODZ/proof/2/"+payload);
     }
+    // Called after the launcher has obtained consent, verified the exact new
+    // Online alias and persisted its save. Only the alias crosses processes.
+    static void RegisterPublicProfile(string name){
+        string path=AccountBase(name);
+        using(var gate=new System.Threading.Mutex(false,@"Local\CODZ.Hub."+name)){
+            try{if(!gate.WaitOne(0))return;}catch(System.Threading.AbandonedMutexException){}
+            try{
+                if(Regular(path+".dat")||Regular(path+".skip")||MigrateAccount(name))return;
+                dynamic data=HubRequest("enroll",new {name,platform="windows",consent=true,listed=true},null);
+                if((string)data["name"]!=name||!(bool)data["listed"])throw new InvalidDataException();
+                SaveAccount(name,(string)data["token"],true,true);
+            }catch(Exception){
+                MessageBox.Show("Online account saved. Hub setup did not finish. Open Community Hub > My account to retry or use a transfer code for an existing profile.","Community Hub");
+            }finally{gate.ReleaseMutex();}
+        }
+    }
     static void AccountDialog(Form owner,bool automatic){
         string name=HubName;
         if(name==""){
@@ -110,12 +126,14 @@ partial class Setup {
         using(var f=ServiceForm("Hub account   /   "+name,558,linked?590:526)){
             var box=Options(f,"Online profile   /   "+name+"\n\n"+
                 (linked?"This Online account has its own Hub history. You can also use it on another device.":
-                "Optional. Create a Hub profile for this Online account or enter a code from your other device. Public co-op hosts share room details and their own stats. No game password is sent."));
+                "Agree to publish your name, rooms, match history and scores on codzrecompiled.win. Transfer codes keep the existing profile visibility. Your game password stays out of the Hub."));
             var guests=new CheckBox{Text="Share my results as a public co-op guest",AutoSize=true,Checked=Regular(path+".guests")};
             var status=new Label{AutoSize=true,MaximumSize=new Size(490,0),Margin=new Padding(4,10,4,8)};
             var listed=new CheckBox{Text="Show my profile and scores in public leaderboards",AutoSize=true};
             var solo=new CheckBox{Text="Share live solo games and scores with the Hub",AutoSize=true,Checked=linked&&Regular(path+".solo")};
-            box.Controls.Add(listed);box.Controls.Add(guests);box.Controls.Add(solo);
+            if(linked)box.Controls.Add(listed);
+            else {listed.Checked=true;guests.Checked=true;solo.Checked=true;}
+            box.Controls.Add(guests);box.Controls.Add(solo);
             var action=new FlowLayoutPanel{AutoSize=true,MaximumSize=new Size(500,0)};
             if(!linked){
                 box.Controls.Add(new Label{AutoSize=true,Text="HUB- code only. Leave blank to register. Never enter a password.",Margin=new Padding(3,12,3,4)});
@@ -291,7 +309,7 @@ partial class Setup {
             core.NewWindowRequested+=(s,e)=>e.Handled=true;
             core.NavigationStarting+=(s,e)=>e.Cancel=!e.Uri.StartsWith(HubSite+"/",StringComparison.Ordinal);
             core.DownloadStarting+=(s,e)=>e.Cancel=true;
-            core.Navigate(HubSite+"/");
+            core.Navigate(HubSite+"/hub");
         }catch(Exception){Fallback(f);}
     }
 }

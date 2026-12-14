@@ -2,13 +2,13 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-**[v0.3.15 · Launcher and controls](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.15)**
+**[v0.3.16 · Public lobbies and match reporting](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.16)**
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.15/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.15/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.15/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.16/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.16/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.16/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**Already playing v0.3.14?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
+**Already playing v0.3.15?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
 
-**Base Game** opens the original main menu with the original maps. Use **Play Solo** or **Host Online** for the selected launcher map. The launcher’s Server Browser shows compatible rooms for that map.
+**Base Game** opens the original main menu with the original maps. Use **Play Solo** or **Host Online** for the selected launcher map. The Server Browser lists compatible rooms across all five maps. Joining loads the host’s map. Hosts can see the roster and kick guests in the waiting lobby.
 
 **New installation** — Choose your own supported **Zombies iOS 1.5.0 IPA**. The launcher checks its files locally. Windows x64 compiles the game once. Android 8 or later prepares the data on your device. The first map load can take longer. No separate Black Ops IPA or audio pack is needed.
 
@@ -27,11 +27,11 @@ Choose **Nacht der Untoten**, **Verrückt**, **Shi No Numa**, **Der Riese** or *
 
 ## Co-op
 
-Use v0.3.15 on every device. Open **Online Profile** and select **Sign in** or **Create account**. Use a separate community account for each player. Each player selects the same map.
+Use v0.3.16 on every device. Open **Online Profile** and select **Sign in** or **Create account**. Each player needs a separate account. Creating an account in the launcher requires accepting public sharing. Declining cancels signup and leaves offline play available.
 
 1. Choose **Manual** or a target of **2**, **3** or **4** players, then **Host Online**.
-2. Guests open **Server Browser** and select the waiting room.
-3. Manual hosts wait for a guest and press Enter or A on Windows, or **Start match** on Android. Automatic rooms start at the selected player count.
+2. Guests open **Server Browser** and choose a waiting room across all five maps. The guest loads the host’s map automatically.
+3. The host can see guest names and select **Kick** in the game lobby. Use **Start Game** in a manual lobby. Automatic rooms wait six seconds after the target is reached.
 
 For a local network, choose **Host LAN** or **Join LAN**. Guests select **Ready** and the host starts the match.
 
@@ -39,7 +39,7 @@ Online uses community sign-in and matchmaking. Gameplay depends on direct connec
 
 ## Community Hub and updates
 
-Open **Community Hub** to browse [codzrecompiled.win](https://codzrecompiled.win) without signing in. To participate, sign in to Online and choose **My account** in the in-game Hub. Windows also offers account setup when the launcher verifies a profile. Each account has its own history and opt-in. Public listing and guest results are optional.
+Open **Community Hub** to browse the [Hub](https://codzrecompiled.win/hub) without signing in. New launcher accounts share their name, rooms, match history and solo and public co-op scores after acceptance. Existing profiles keep their settings. Open **My account** to review visibility, guest and solo reporting. On Android you can also open **Online Profile → Hub sharing**. Only completed, unassisted matches count toward the leaderboards.
 
 Solo reporting and achievement sync require a compatible Hub deployment. A client update alone does not activate these services.
 
@@ -61,7 +61,7 @@ The [integration modules](src) and [Arsenal build stages](packaging/arsenal) use
 
 ## Notice
 
-This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.15 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
+This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.16 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
 
 Provided as is, without warranties. To the fullest extent permitted by law, contributors disclaim liability for loss or damage arising from use. Mandatory rights remain unaffected.
 

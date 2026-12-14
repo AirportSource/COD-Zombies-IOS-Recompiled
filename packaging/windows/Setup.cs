@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("COD Zombies Recompiled")]
-[assembly: AssemblyVersion("0.3.15.0")]
+[assembly: AssemblyVersion("0.3.16.0")]
 [assembly: AssemblyProduct("COD Zombies Recompiled")]
 partial class Setup : Form {
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"COD-Zombies-Recompiled");
@@ -377,6 +377,10 @@ partial class Setup : Form {
         try{
             Directory.CreateDirectory(Root);
             System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
+            if(args.Length==2&&args[0]=="--hub-register"){
+                RegisterPublicProfile(args[1]);
+                return 0;
+            }
             if(args.Length==2&&(args[0]=="--hub"||args[0]=="--hub-welcome")){
                 AccountBase(args[1]);HubName=args[1];
                 if(args[0]=="--hub-welcome")AccountDialog(null,true);else Board(null);

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from launcher import desktop
+import lobbies
 
 lab=Path(os.environ["ARSENAL_WORK"])
 bank=lab.parent/"arsenal9"
@@ -72,4 +73,4 @@ static void movement(float x,float y){''')
         choice(L"Play",MAPS_TAB,142,16,72,46);
         choice(L"Community Hub",COMMUNITY_BTN,219,16,161,46);
         choice(L"Updates",UPDATES_BTN,385,16,107,46);''')
-    return desktop(s)
+    return lobbies.windows(desktop(s))

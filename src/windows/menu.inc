@@ -50,6 +50,12 @@ static void menu_controls(u32 frame,u32 phase){
         tap_menu(frame+1,footer?footer->x+footer->w/2:35,footer?footer->y+footer->h/2:294);
         focus=0;return;
     }
+#ifdef HOST_ROSTER_VISIBLE
+    if(!item&&HOST_ROSTER_VISIBLE){
+        for(int i=0;i<n;++i)if(items[i].y==272&&items[i].w==220)item=&items[i];
+        if(!item)return;
+    }
+#endif
     if(!item)item=first;
     if(!item){if(ok)tap_menu(frame+1,phase==2?42:285,phase==2?294:216);return;}
     if(nav&&item->slider&&vx){

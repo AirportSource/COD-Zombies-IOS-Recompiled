@@ -63,7 +63,7 @@ function choices(){
 }
 async function request(path,args={}){
  const params=new URLSearchParams(args);
- const res=await fetch('/api/'+path+(params.size?'?'+params:''),{signal:AbortSignal.timeout(8000)});
+ const res=await fetch('/api/'+path+(params.size?'?'+params:''),{cache:'no-store',signal:AbortSignal.timeout(8000)});
  if(!res.ok)throw Object.assign(new Error(),{status:res.status});
  return res.json();
 }
@@ -207,11 +207,11 @@ function table(games,finished=false){
     return '<div class="panel empty"><b>No public matches right now.</b><span>To list your own games here, sign in to Online and open Community Hub → My account in the game.</span></div>';
   if(!games.length)return '<div class="panel empty">No matches found for these filters.</div>';
   return '<div class="panel list"><div class="row colhead" aria-hidden="true"><span>Match</span><span>'+(finished?'Final round':'Status')+'</span><span>Squad</span><span class="stamp">'+(finished?'Ended':'Duration')+'</span><span class="arrow"></span></div>'+
-    games.map(m=>'<button data-match="'+m.id+'" class="row"><span class="name">'+art(m.map)+'<span><b>'+db.maps[m.map]+'</b><small>'+[modeName(m.mode),m.host?'Host '+esc(m.host):'Unlisted host'].filter(Boolean).join(' · ')+'</small></span></span>'+status(m)+squad(m)+'<span class="stamp" '+(finished?'':'data-start="'+m.started+'"')+'>'+(finished?minutes((now()-Date.parse(m.ended))/1000):time(now()-Date.parse(m.started)))+'</span>'+icon('next','arrow')+'</button>').join('')+'</div>';
+    games.map(m=>'<button data-match="'+m.id+'" class="row"><span class="name">'+art(m.map)+'<span><b>'+db.maps[m.map]+'</b><small>'+[modeName(m.mode),m.host?'Host '+esc(m.host):''].filter(Boolean).join(' · ')+'</small></span></span>'+status(m)+squad(m)+'<span class="stamp" '+(finished?'':'data-start="'+m.started+'"')+'>'+(finished?minutes((now()-Date.parse(m.ended))/1000):time(now()-Date.parse(m.started)))+'</span>'+icon('next','arrow')+'</button>').join('')+'</div>';
 }
 const tabs=(key,choices,selected)=>'<div class="tabs">'+choices.map(([val,label])=>'<button data-'+key+'="'+val+'" aria-pressed="'+(val===selected)+'">'+label+'</button>').join('')+'</div>';
 const maps=()=>'<select id="maps" aria-label="Filter by map">'+['All maps',...db.maps].map((s,i)=>'<option value="'+(i-1)+'" '+(i-1===filter?'selected':'')+'>'+s+'</option>').join('')+'</select>';
-const refresh=()=>'<button class="refresh" aria-label="Refresh matches" title="Refresh matches">'+icon('update')+'</button>';
+const refresh=(label='Refresh matches')=>'<button class="refresh" aria-label="'+label+'" title="'+label+'">'+icon('update')+'</button>';
 const more=(url,title)=>'<a class="more" href="#'+url+'">'+title+icon('arrow')+'</a>';
 const updated=()=>'<div class="tabfoot"><span id="asof">Updated '+new Date(db.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'</span><span>'+(games.length>24?'Refresh for new results':'Updates every 20 seconds')+'</span></div>';
 function overview(){
@@ -246,8 +246,8 @@ function view(){
  }
  if(page==='rankings'){
   const list=rows;
-  return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title rankfilters">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches'],['score','Score'],['headshots','Headshots']],sort)+maps()+'</div><div class="panel statgrid ranked">'+
-   (list.length?personHead(true)+list.map((p,i)=>person(p,i+1,true)).join(''):'<div class="empty">'+(loading?'Loading…':'No ranked results found.')+'</div>')+moreButton()+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':'Scores are sent by the game and are not verified.')+' Players without a value are left out of that ranking.</div>';
+  return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title rankfilters">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches'],['score','Score'],['headshots','Headshots']],sort)+'<div>'+maps()+refresh('Refresh leaderboard')+'</div></div><div class="panel statgrid ranked">'+
+   (list.length?personHead(true)+list.map((p,i)=>person(p,i+1,true)).join(''):'<div class="empty">'+(loading?'Loading…':'No ranked results found.')+'</div>')+moreButton()+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':'Completed, unassisted matches appear after Game Over. Check your sharing settings in Community Hub → My account. Scores are reported by the game.')+' Players without a value are left out of that ranking.</div>';
  }
  if(page==='players')return heading('Community directory','Players')+'<p class="sub">Players who chose to list their profile. To appear here, sign in to Online and open Community Hub → My account in the game.</p>'+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(rows)+'</div>';
  if(page.startsWith('player/')){
@@ -333,19 +333,18 @@ function match(id,m=findMatch(id)){
    return '<span class="scoreline">'+shown.map(([k,label])=>'<span><small>'+label+'</small><strong>'+fmt(a[k])+'</strong></span>').join('')+'</span>';
  }
  const people=m.members.map(a=>'<a class="person squadmember" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+line(a)+icon('next')+'</a>').join('');
- const anon=m.players-m.members.length;
  const note=m.state==='waiting'?(db.demo?'This is a demo lobby. It cannot be joined.':'Open the Server Browser in the game to check for a free slot and join.'):m.ended?'Finished '+new Date(m.ended).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'In progress. Joining is closed.';
  modal(info,db.maps[m.map],art(m.map)+'<div class="line">'+status(m)+(modeName(m.mode)?'<span class="modetag">'+modeName(m.mode)+'</span>':'')+squad(m)+'<span class="dur" '+(m.ended?'':'data-start="'+m.started+'"')+'>'+time((m.ended?Date.parse(m.ended):now())-Date.parse(m.started))+'</span></div>'+
-  '<p>'+note+'</p>'+people+(anon>0?'<p>'+anon+' '+(anon===1?'player':'players')+' without a public profile in this match</p>':'')+(m.source==='demo'?'<p class="subcap">Demo data</p>':''));
+  '<p>'+note+'</p>'+people+(m.source==='demo'?'<p class="subcap">Demo data</p>':''));
 }
 function about(){
  if(!db)return;
  const part=(title,items)=>'<h3>'+title+'</h3><ul>'+items.map(t=>'<li>'+t+'</li>').join('')+'</ul>';
  modal(info,'About the data',(db.demo?'<p class="demo"><strong>Demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
   part('What you see',['Public sessions and players who list their profile. Private co-op and LAN games are not shown.','A lobby has open slots. A match in progress has already started.','A session disappears after 45 seconds without an update. A missing session does not count as a finished game.'])+
-  part('Scores',['Scores are sent by the players’ game clients and are not independently verified.','A dash means no value was sent. Player counts include unlisted squad members.','Save progress is an optional snapshot from a linked device. It never affects rankings.'])+
+  part('Scores',['Scores are sent by the players’ game clients and are not independently verified.','A dash means no value was sent.','Save progress is an optional snapshot from a linked device. It never affects rankings.'])+
   part('Your account',['Sign in to Online, then choose My account in the in-game Community Hub. Each account has its own history.','Enable guest sharing to appear in a host’s history. Each guest sends their own result when the game ends.','Transfer codes start with HUB- and last ten minutes. Lost a device? Use Sign out others from a linked installation.'])+
-  part('Privacy',['The Hub never asks for your game password. Use a unique password for the Online service.','The Hub stores an alias, sharing choices, access token digests and reported public co-op activity. Public listing is optional.','The public site uses a Cloudflare tunnel. Requests are limited with temporary pseudonymous counters.']));
+  part('Privacy',['The Hub never asks for your game password. Use a unique password for the Online service.','The Hub stores an alias, sharing choices, access token digests and reported public co-op activity. New launcher accounts require acceptance of public sharing. Existing privacy choices are preserved. Manage your visibility in My account.','The public site uses a Cloudflare tunnel. Requests are limited with temporary pseudonymous counters.']));
 }
 let refreshing=false;
 async function load(){

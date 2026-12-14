@@ -11,14 +11,14 @@ def signature(path):
     return re.findall('certificate SHA-256 digest: ([a-f0-9]{64})',report)
 for variant,abi,suffix in [('ARM64','arm64-v8a','.arm64'),('ARM32','armeabi-v7a','')]:
     name='COD-Zombies-Recompiled-Android-'+variant+'.apk'
-    old=releases/'v0.3.14'/name
-    new=(Path(sys.argv[3]).resolve() if len(sys.argv)>3 else releases/'v0.3.15')/name
+    old=releases/'v0.3.15'/name
+    new=(Path(sys.argv[3]).resolve() if len(sys.argv)>3 else releases/'v0.3.16')/name
     previous=sp.check_output([bt/'aapt2.exe','dump','badging',old]).decode('utf-8')
-    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='13' versionName='0.3.14'" in previous
+    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='14' versionName='0.3.15'" in previous
     original=signature(old)
     assert len(original)==1 and signature(new)==original
     meta=sp.check_output([bt/'aapt2.exe','dump','badging',new]).decode('utf-8')
-    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='14' versionName='0.3.15'" in meta
+    assert "package: name='io.airportsource.codzrecompiled"+suffix+"' versionCode='15' versionName='0.3.16'" in meta
     assert 'android.permission.REQUEST_INSTALL_PACKAGES' in meta
     assert new.stat().st_size<=64*1024*1024
     with zipfile.ZipFile(new) as z:

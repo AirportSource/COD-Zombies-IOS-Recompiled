@@ -171,6 +171,10 @@ static void account_switches(void){
     cell(0x3400)=0x2a3e20;cell(0x3938)=1;cell(0x3940)=0x3a00;cell(0x3a58)=0x3b00;
     hub_account_tick();hub_snapshot(user);assert(!*user);
     profile[0x2f7]=1;hub_account_tick();hub_snapshot(user);assert(!*user);
+    hub_account_refresh(1);hub_snapshot(user);
+    assert(!strcmp(user,"Primary")&&!hub_enabled()&&!hub_solo_enabled());
+    profile[0x2f7]=0;hub_account_refresh(1);hub_snapshot(user);assert(!*user);
+    profile[0x2f7]=1;
     cell(0x3b24)=2;hub_account_tick();
     unsigned first=hub_snapshot(user);assert(first&&!strcmp(user,"Primary"));
     assert(!hub_enabled());
@@ -274,7 +278,13 @@ int main(void){
     hub_registered(2,31000);event(31000,HUB_WAITING,1);
     hub_game_frame(1,32000);event(32000,HUB_PLAYING,2);
     cell(0x2108)=99;hub_game_frame(1,37001);event(37001,HUB_ABANDONED,2);
-    hub_registered(2,38000);assert(!hub_take(&u,68000));
+    cell(0x2108)=2;
+    hub_host_lobby(2,37100);event(37100,HUB_WAITING,1);
+    hub_game_frame(1,37200);event(37200,HUB_PLAYING,2);
+    cell(0x1310)=1;hub_game_frame(0,53000);event(53000,HUB_PLAYING,2);
+    cell(0x1310)=2;hub_game_frame(0,61100);event(61100,HUB_FINISHED,2);
+    cell(0x1310)=0;
+    hub_registered(2,62000);event(62000,HUB_WAITING,1);
     atomic_store(&hub_feed.enabled,0);
     hub_game_frame(1,68000);assert(!hub_take(&u,68000));
     puts("PASS opt-in, lobby, seats, host role, heartbeat, results, exit and expiry");

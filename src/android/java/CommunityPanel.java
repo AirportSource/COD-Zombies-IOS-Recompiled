@@ -42,6 +42,12 @@ final class CommunityPanel {
         form.postDelayed(()->{if(d.isShowing())d.dismiss();},600000);
     }
     static void account(Activity a,HubReporter reporter){
+        if(a instanceof SetupActivity){
+            // Only the isolated game process can verify a saved profile.
+            a.startActivity(new android.content.Intent(a,ChallengeActivity.class)
+                    .putExtra("challenge",4).putExtra("hub_settings",true));
+            return;
+        }
         String id=reporter.account(),name=reporter.name();
         if(name.isEmpty()){
             Toast.makeText(a,"Sign in to Online in the game, then reopen Community Hub and select My account.",Toast.LENGTH_LONG).show();
@@ -52,16 +58,16 @@ final class CommunityPanel {
         boolean linked=reporter.paired();
         label(a,form,name+"    /    "+reporter.label());
         label(a,form,linked?"These settings apply only to this Online account.":
-            "Optional. Public co-op hosts share their room and results. No game password is sent. Other Online accounts keep their own history.");
+            "Agree to publish your name, rooms, match history and scores on codzrecompiled.win. A transfer keeps your profile visibility. Your game password stays out of the Hub.");
         CheckBox listed=new CheckBox(a);listed.setTextColor(Color.WHITE);
         listed.setText("Show my profile and scores in public leaderboards");listed.setChecked(reporter.visible());
-        form.addView(listed);
+        if(linked)form.addView(listed);else listed.setChecked(true);
         CheckBox guests=new CheckBox(a);guests.setTextColor(Color.WHITE);
         guests.setText("Share my results as a public co-op guest");
-        guests.setChecked(reporter.guestSharing());form.addView(guests);
+        guests.setChecked(!linked||reporter.guestSharing());form.addView(guests);
         CheckBox solo=new CheckBox(a);solo.setTextColor(Color.WHITE);
         solo.setText("Share live solo games and scores with the Hub");
-        solo.setChecked(reporter.soloSharing());form.addView(solo);
+        solo.setChecked(!linked||reporter.soloSharing());form.addView(solo);
         LinearLayout row=new LinearLayout(a);
         if(linked){
             CheckBox awards=new CheckBox(a);awards.setTextColor(Color.WHITE);
@@ -148,6 +154,6 @@ final class CommunityPanel {
         button(a,actions,"My account",()->account(a,reporter));
         d.setContentView(shell);
         d.setOnDismissListener(x->{web.stopLoading();shell.removeView(web);web.destroy();});
-        show(d);web.loadUrl(SITE+"/");
+        show(d);web.loadUrl(SITE+"/hub");
     }
 }

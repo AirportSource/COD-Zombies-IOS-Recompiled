@@ -151,6 +151,41 @@ export async function lifecycle(owner,reader,writer){
  assert.equal((await owner.query('SELECT id FROM hub.match WHERE host_id IS NULL AND request_id IS NULL AND id=$1',[id])).rows.length,1);
  assert.equal((await owner.query('SELECT * FROM hub.result WHERE match_id=$1',[id])).rows.length,1);
 }
+export async function platformRecords(reader,writer){
+ const call=(path,b,token)=>submit(writer,'/api/'+path,b,token?'Bearer '+token:undefined);
+ for(const [index,platform] of ['arm32','arm64','windows'].entries()){
+  const name='Board'+platform, map=4-index;
+  const {token}=await call('enroll',{name,consent:true,platform,listed:true});
+  for(const mode of ['coop','solo']){
+   const best=async()=> (await directoryPage(reader,'postgres','/api/leaderboard',
+      {mode,map:String(map),sort:'round'})).items.find(p=>p.name===name)?.round;
+   for(const round of [12,22]){
+    const solo=mode==='solo';
+    const session=randomUUID();
+    let seq=0;
+    const report=(state,wave,players)=>call('report',{session,seq:++seq,map,mode,state,
+      capacity:solo?1:4,players,assisted:false,visibility:'public',round:wave,
+      ...(wave?{stats:{score:wave*50,kills:wave,headshots:1}}:{})},token);
+    if(!solo){
+     await report('waiting',0,1);
+     const waiting=await livePage(reader,'postgres',{state:'waiting'});
+     assert.ok(waiting.items.some(r=>r.host===name&&r.map===map));
+     await report('waiting',0,2);
+     await report('waiting',0,1);
+    }
+    await report('playing',1,solo?1:2);
+    assert.equal(await best(),round===12?undefined:12);
+    await report('finished',round,solo?1:2);
+    assert.equal(await best(),round);
+   }
+  }
+ }
+}
+if(!process.env.HUB_INTEGRATION)test('Host from each client, refresh records after Game Over',async()=>{
+ const db=await connect('local','write',{});
+ try{await platformRecords(db,db)}finally{await db.close()}
+});
+
 export async function multiAccount(owner,reader,writer){
  const call=(path,b,token)=>submit(writer,'/api/'+path,b,token?'Bearer '+token:undefined);
  const register=(name,opts={})=>call('enroll',{name,consent:true,platform:'windows',listed:true,...opts});

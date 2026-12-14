@@ -4,7 +4,7 @@ Starting with v0.3.7, the launchers check the latest stable GitHub Release at st
 
 ## Public downloads
 
-The v0.3.15 launcher update uses the stable channel on all three platforms. Start in your regular v0.3.14 application. The earlier standalone preview has separate storage. Keep it installed if you need its saves. On Android, the version appears under the LAN buttons after installation. On Windows, check the title of the Updates window.
+The v0.3.16 launcher update uses the stable channel on all three platforms. Start in your regular v0.3.15 application. The earlier standalone preview has separate storage. Keep it installed if you need its saves. On Android, the version appears under the LAN buttons after installation. On Windows, check the title of the Updates window.
 
 Select **Check Now** to check for a newer release and download it. Select **Install Update** to confirm installation. On Android, install from the start screen and confirm the system prompt.
 

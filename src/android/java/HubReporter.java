@@ -84,7 +84,7 @@ final class HubReporter {
                 }
             }catch(Exception ignored){status="Could not restore this link. Check your connection.";}
         }
-        if(!skip.exists())owner.runOnUiThread(()->{
+        if(!skip.exists()&&!((NativeGameActivity)owner).editingProfile())owner.runOnUiThread(()->{
             if(!owner.isFinishing()&&!owner.isDestroyed()&&current(id)&&!linked)CommunityPanel.account(owner,this);
         });
     }
@@ -161,6 +161,30 @@ final class HubReporter {
                         CommunityPanel.showCode(owner,name,code);
                 });
             }catch(Exception e){message("Could not create a transfer code");}
+        });
+    }
+    void showVerifiedSettings(String verified){
+        worker.execute(()->{
+            try{
+                String id=identity();
+                if(id==null||!id.endsWith(":"+verified))throw new IOException();
+                if(!id.equals(snapshot))select(id);
+                owner.runOnUiThread(()->{
+                    if(!owner.isFinishing()&&!owner.isDestroyed()&&current(id))CommunityPanel.account(owner,this);
+                });
+            }catch(Exception e){message("Open Online Profile and reconnect first.");}
+        });
+    }
+    void registerVerified(String verified){
+        if(!report||!verified.matches("[A-Za-z0-9_-]{6,12}"))return;
+        worker.execute(()->{
+            try{
+                String id=identity();
+                if(id==null||!id.endsWith(":"+verified))throw new IOException();
+                if(!id.equals(snapshot))select(id);
+                if(!current(id)||!name.equals(verified))throw new IOException();
+                if(!linked&&!file.exists()&&!skip.exists())pair(id,null,true,true,true);
+            }catch(Exception e){message("Online account saved. Open Community Hub > My account to finish setup.");}
         });
     }
     void pair(String id,String proof,boolean expose,boolean share,boolean single){

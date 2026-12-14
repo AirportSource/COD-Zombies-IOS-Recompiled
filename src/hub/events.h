@@ -28,7 +28,7 @@ static struct {
     char outbound[44],inbound[44];
     /* Reverse direction. The worker publishes a temporary single-use seat.
      * A generation mismatch invalidates it on any game change. */
-    atomic_uint available,joined,announced;
+    atomic_uint available,joined,announced,finishing;
     char invite[44];
 } hub_feed;
 /* Every queued event belongs to the game identity that created it. A late
@@ -73,6 +73,8 @@ static int hub_queue(HubUpdate u){
     unsigned w=atomic_load(&hub_feed.write),next=(w+1)%32;
     if(next==atomic_load(&hub_feed.read))return 0;
     u.account_epoch=atomic_load(&hub_epoch);
+    if(u.state==HUB_FINISHED||u.state==HUB_RESULT)
+        atomic_store(&hub_feed.finishing,u.generation);
     hub_feed.queue[w]=u;
     atomic_store(&hub_feed.write,next);
     return 1;
@@ -97,6 +99,7 @@ static void hub_select_account(const char *alias){
     if(!strcmp(selected,alias))return;
     atomic_fetch_add(&hub_epoch,1);
     atomic_store(&hub_feed.enabled,0);
+    atomic_store(&hub_feed.finishing,0);
     atomic_store(&hub_feed.achievement_opt,0);
     hub_feed_reset();
     hub_feed.seen=hub_feed.lobby=hub_feed.rx_until=0;
@@ -106,7 +109,7 @@ static void hub_select_account(const char *alias){
     for(int i=0;i<32;i++)atomic_store(&hub_online[i],selected[i]);
     atomic_fetch_add(&hub_epoch,1);
 }
-static void hub_account_tick(void){
+static void hub_account_refresh(int allow_saved){
     u32 p=rd(0xa1a558),dw=rd(0xa17d5c);
     char name[34]={0},alias[32]={0};
     if(layout_ptr(p,0x310)&&(rd(p+0x2f4)>>24)){
@@ -131,14 +134,21 @@ static void hub_account_tick(void){
     static char confirmed[32];
     if(!strcmp(confirmed,alias))return;
     if(*confirmed){confirmed[0]=0;hub_select_account("");}
-    if(!*alias||!layout_ptr(dw,0x544)||rd(dw)!=0x2a3e20||rd(0xa17d64)!=9||!rd(dw+0x538))return;
-    u32 service=rd(dw+0x540);
-    if(!layout_ptr(service,0x5c))return;
-    u32 channel=rd(service+0x58);
-    if(!layout_ptr(channel,0x28)||rd(channel+0x24)!=2)return;
+    if(!*alias)return;
+    /* A solo game never opens the matchmaking channel. A validated local
+     * profile can select its own stored link. The worker must still load
+     * that link and check the account's solo permission before reporting. */
+    if(!allow_saved){
+        if(!layout_ptr(dw,0x544)||rd(dw)!=0x2a3e20||rd(0xa17d64)!=9||!rd(dw+0x538))return;
+        u32 service=rd(dw+0x540);
+        if(!layout_ptr(service,0x5c))return;
+        u32 channel=rd(service+0x58);
+        if(!layout_ptr(channel,0x28)||rd(channel+0x24)!=2)return;
+    }
     memcpy(confirmed,alias,sizeof alias);
     hub_select_account(alias);
 }
+static void hub_account_tick(void){hub_account_refresh(0);}
 static void hub_emit(unsigned state,unsigned players,uint64_t now){
     HubUpdate *u=&hub_feed.current;
     if(state==u->state&&players==u->players&&now-u->created<15000){
@@ -169,6 +179,16 @@ static void hub_registered(unsigned map,uint64_t now){
     hub_feed.current=(HubUpdate){.generation=++hub_feed.serial,.map=map};
     hub_feed.seen=hub_feed.lobby=now;hub_feed.guests=0;
     hub_emit(HUB_WAITING,1,now);
+}
+/* The engine may publish the room before the account worker has finished
+ * opening its link. Retry only from the actual registered host lobby. */
+static void hub_host_lobby(unsigned map,uint64_t now){
+    if(hub_enabled()&&!hub_feed.current.state){
+        unsigned guests=hub_feed.guests;
+        hub_registered(map,now);
+        hub_feed.guests=guests;
+    }
+    hub_feed.lobby=now;
 }
 static unsigned hub_phase(void){
     u32 g=rd(0xa15080);
@@ -354,9 +374,6 @@ static void hub_game_frame(int active,uint64_t now){
         *u=(HubUpdate){.generation=++hub_feed.serial,.map=map};
         hub_feed.seen=now;hub_feed.sample_at=0;
     }
-    if(now-hub_feed.seen>(u->state==HUB_WAITING?12000u:5000u)){
-        hub_depart(now);return;
-    }
     unsigned phase=hub_phase();
     if(u->state==HUB_PLAYING&&phase==2){
         hub_sample();
@@ -367,6 +384,14 @@ static void hub_game_frame(int active,uint64_t now){
             hub_feed_reset();
         }else hub_emit(HUB_FINISHED,u->players,now);
         return;
+    }
+    if(u->state==HUB_PLAYING&&phase==1){
+        hub_feed.seen=now;
+        if(!hub_feed.guest)hub_emit(HUB_PLAYING,u->players,now);
+        return;
+    }
+    if(now-hub_feed.seen>(u->state==HUB_WAITING?12000u:5000u)){
+        hub_depart(now);return;
     }
     if(active&&phase==0){
         unsigned n=hub_roster();

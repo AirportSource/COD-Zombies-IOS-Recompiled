@@ -65,6 +65,10 @@ static int hub_job(HubWorker *w,HubUpdate event,const char *session){
 }
 static void hub_response(HubWorker *w,int status,const char *body){
     unsigned state=w->event.state;
+    if(status==200&&(state==HUB_FINISHED||state==HUB_RESULT)){
+        unsigned generation=w->event.generation;
+        atomic_compare_exchange_strong(&hub_feed.finishing,&generation,0);
+    }
     if(state==HUB_ACHIEVEMENTS){
         if(status==200&&w->event.account_epoch==atomic_load(&hub_epoch))
             atomic_store(&hub_feed.acknowledged,w->event.generation);

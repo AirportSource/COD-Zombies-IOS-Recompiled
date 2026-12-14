@@ -1,6 +1,7 @@
 """Use the Arsenal conversion stage with the original release identities."""
 import hashlib, os, sys
 from launcher import mobile_profile
+import lobbies
 from pathlib import Path
 
 lab=Path(os.environ['ARSENAL_WORK'])
@@ -136,6 +137,7 @@ def prepare(build):
     t=sub(t,'        new File(dir,"complete.v1").createNewFile();','''        ArsenalData.migrate(source,dir);
         new File(dir,"complete.v1").createNewFile();''')
     put(f,t)
+    lobbies.mobile(native)
 
 def assets(archive):
     for name in ['mk-hud.png','mk-use.png']:

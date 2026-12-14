@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 import {connect} from '../data.mjs';
 import {issue} from '../reports.mjs';
 process.env.HUB_INTEGRATION='test';
-const {lifecycle,multiAccount,achievementChecks}=await import('../test/report.test.mjs');
+const {lifecycle,multiAccount,achievementChecks,platformRecords}=await import('../test/report.test.mjs');
 const url=new URL(process.env.HUB_TEST_URL);
 assert.equal(url.hostname,'127.0.0.1');
 assert.equal(url.pathname,'/codz_test');
@@ -38,6 +38,7 @@ try{
   await multiAccount(admin,reader,writer);
   await assert.rejects(reader.query('SELECT * FROM hub.unlock'),{code:'42501'});
   await achievementChecks(admin,reader,writer);
+  await platformRecords(reader,writer);
   const sealed=(await owner.query("UPDATE hub.match SET source='confirmed' WHERE id=(SELECT match_id FROM hub.result LIMIT 1) RETURNING id")).rows[0].id;
   assert.equal((await writer.query('UPDATE hub.match SET round_no=50 WHERE id=$1',[sealed])).rowCount,0);
   assert.equal((await writer.query('UPDATE hub.result SET kills=999 WHERE match_id=$1',[sealed])).rowCount,0);
