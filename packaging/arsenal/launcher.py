@@ -41,11 +41,19 @@ def desktop(s):
            'int pc_base_game(void){return custom_map==NULL;}\nvoid start(unsigned char *memory,const char *file){')
     s=once(s,'    ar_scene=(int)(custom_map-custom_catalog);','    if(custom_map)ar_scene=(int)(custom_map-custom_catalog);')
     s=once(s,'network_ready=ar_room()||ar_online;', 'network_ready=!custom_map||ar_room()||ar_online;')
-    s=once(s,'init_device();if(ar_online)read_profile();','init_device();if(!custom_map||ar_online)read_profile();')
+    # Progress (achievements, stats, settings) loads and saves in every mode,
+    # so unlocks from Arsenal maps and co-op rooms survive a relaunch. Account
+    # edits keep the stricter keep_profile() check.
+    s=once(s,'static int keep_profile(void){',
+           'static int keep_progress(void){return *ini&&!getenv("CODZ_LOOP");}\nstatic int keep_profile(void){')
+    s=once(s,'    loaded_profile_version=profile_version();\n    if(!keep_profile())return;',
+           '    loaded_profile_version=profile_version();\n    if(!keep_progress())return;')
+    s=once(s,'    if(network_ready){\n        init_device();if(ar_online)read_profile();',
+           '    read_profile();\n    if(network_ready){\n        init_device();')
     s=once(s,'if(!network_ready)custom_fail("The Arsenal room could not start networking.");',
            'if(!network_ready&&custom_map)custom_fail("Could not start networking.");')
     s=once(s,'if(!desktop_rooms||desktop_rooms->operation!=ACCOUNT_EDIT||!addr||!keep_profile())return;',
-           'if((desktop_rooms?desktop_rooms->operation!=ACCOUNT_EDIT:custom_map!=NULL)||!addr||!keep_profile())return;')
+           'if(!addr||(desktop_rooms?desktop_rooms->operation!=ACCOUNT_EDIT||!keep_profile():!keep_progress()))return;')
     # A stock Quick Game must retain the native match list and map IDs.
     s=once(s,'void codz_public_result(uint32_t command){',
            'void codz_public_result(uint32_t command){\n    if(!custom_map&&!pub.phase)return;')

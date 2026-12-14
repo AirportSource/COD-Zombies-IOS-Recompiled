@@ -20,13 +20,15 @@ def rows(tag):
 import hashlib
 source=get(p/'gameplay.h')
 recovery=source[source.index('/* iOS 1.5.0. At small'):source.index('/* Only the solo game thread')]
-assert hashlib.sha256(recovery.encode()).hexdigest()=='b59b0d74522141ac6d864c83d914d7b24e9e6cfc20b9c2bd7d7cc29f26e9af8b'
+assert hashlib.sha256(recovery.encode()).hexdigest()=='de102d60255a2e88cc1019c7339b26672b6d574045fa7a8cefa1e0df0a136797'
 for folder in [p,b,a]:
  assert recovery in get(folder/'gameplay.h')
+ assert hashlib.sha256(get(folder/'round_recovery.h').encode()).hexdigest()=='649d61896b135ac0aa258553a68d17309f46bb908308f5b294ad343cc39c0606'
 assert all('walker_recovery(' in get(path) for path in [p/'controls.inc',b/'coop.c',a/'coop64.c'])
 assert all(x not in recovery for x in ['word(root+', 'word(col+', 'word(hp+', 'word(wave+'])
 assert recovery.count('word(ai+64)=')==1 and 'word(ai+64)=1;' in recovery
-assert 'solo&&total==1' in recovery and 's->stalled>=12000' in recovery
+assert 'isolated=total==1' in recovery and 'if(!owner)return;' in recovery
+assert 'eligible=isolated&&' in recovery and 'round_recovery_update(&s->recovery' in recovery
 print("Navigation source SHA-256",hashlib.sha256(recovery.encode()).hexdigest())
 print("Archived pre-fix runs (for historical comparison only)")
 for level,name,total in [(0,'Nacht der Untoten',2),(1,'Verruckt',2),(2,'Shi No Numa',0),(3,'Der Riese',1)]:

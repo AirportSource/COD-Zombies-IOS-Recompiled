@@ -7,7 +7,7 @@ import tempfile
 import uuid
 import zipfile
 
-PIN = "b59b0d74522141ac6d864c83d914d7b24e9e6cfc20b9c2bd7d7cc29f26e9af8b"
+PIN = "de102d60255a2e88cc1019c7339b26672b6d574045fa7a8cefa1e0df0a136797"
 
 
 def main():
@@ -29,6 +29,10 @@ def main():
                 path = "assets/notices/source/gameplay.h"
                 if bits == 32 and "assets/notices/source/native/gameplay.h" in arc.namelist():
                     path = "assets/notices/source/native/gameplay.h"
+                policy = arc.read(path.replace("gameplay.h", "round_recovery.h")).decode().replace("\r\n", "\n")
+                if policy != (source.parents[2] / "src/windows/round_recovery.h").read_text(encoding="utf-8"):
+                    raise ValueError(f"Unrecognized recovery policy for ARM{bits}")
+                (Path(work) / "round_recovery.h").write_text(policy, encoding="utf-8")
                 data = arc.read(path).decode().replace("\r\n", "\n")
             block = data[data.index("/* iOS 1.5.0. At small"):data.index("/* Only the solo game thread")]
             if hashlib.sha256(block.encode()).hexdigest() != PIN:

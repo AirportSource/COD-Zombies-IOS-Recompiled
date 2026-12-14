@@ -1,8 +1,30 @@
 # Walker recovery verification
 
-## Solo recovery after v0.3.11
+## Final walker recovery
 
-Run `python tests/navigation/offline.py` to check the shared C implementation in memory. The 32 scenarios run at 30, 60, 90, 120, 165, 180, 240 and 360 simulated FPS. The Android command below runs the same suite separately for each ABI. The archived trace checks in `verify_trace.py` do not simulate a game.
+Run `python tests/navigation/offline.py` for 42 scenarios at eight simulation rates. Run `python tests/updates/test_round_recovery.py` for timing and movement boundaries. The offline fixture checks parity across Windows and both Android ABIs. It simulates actors in memory and observes the timeout request. Actual deaths, wave advancement and network replication require gameplay trials.
+
+The solo player or validated co-op host can shorten the native AI countdown to one tick. Only one recognized walker may remain in the world census throughout observation. It must be intact, isolated from every player and pursuing a stable target or trying to approach a barrier with an exhausted route. No map names or spawn coordinates are used. A guest cannot request a timeout.
+
+Normal recovery requires 18 seconds of stationary evidence with a decreasing countdown. Some replans restart that countdown. After at least two restarts, a second check allows 45 seconds of accumulated countdown activity around the same fixed position. A restart adds no time. A frozen timer, missing observation, change of target, significant displacement or loss of eligibility breaks the proof. A pending steering request or short path rebuild delays expiry.
+
+### Controlled Windows gameplay test
+
+An instrumented Windows client ran solo at 90 simulated FPS. The test held one pursuing walker in place, restarted its countdown whenever it fell below 19.5 seconds and expired the other spawns to isolate it. The recovery code requested a one-tick native timeout while the remaining countdown was still above 21 seconds in each run. The same actor ID was observed at isolation and recovery. The engine advanced the wave on all five maps.
+
+| Map | Wave 2 at simulation time |
+| --- | ---: |
+| Nacht der Untoten | 92.92 s |
+| Verrückt | 90.00 s |
+| Shi No Numa | 78.99 s |
+| Der Riese | 84.18 s |
+| One Window | 85.04 s |
+
+These are elapsed times from the start of the simulation. The observation window begins only after the last walker is isolated. The test forces the obstruction and timer resets. It does not measure naturally occurring stalls or verify live co-op replication. Both Android packages compiled with the checked policy. Device gameplay remains unverified.
+
+## Previous solo recovery after v0.3.11
+
+The original 32 scenarios ran at 30, 60, 90, 120, 165, 180, 240 and 360 simulated FPS. The Android command below runs the same suite separately for each ABI. The archived trace checks in `verify_trace.py` do not simulate a game.
 
 A healthy, isolated walker that has exhausted its route close to a barricade may request a short alternate approach after three seconds. A distant pursuit also allows two temporary detours. If the last eligible solo actor remains stranded after both attempts, the game can process its own timeout early. This requires at least 12 seconds of continuous stall evidence, a matching native countdown and distance from the player. A timer reset restarts that observation period. No recovery code moves a character directly or edits collision, health or the wave counter. Network sessions retain the host's existing barrier detour.
 

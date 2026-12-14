@@ -137,8 +137,10 @@ function awardSpan(minutes){
  return [d&&d+'d',h&&h+'h',m&&m+'m'].filter(Boolean).join(' ');
 }
 function awardPanel(a){
- if(!a)return '';
+ if(a===undefined)return '';
  const title='<div class="section-title"><h2>'+icon('trophy')+'Achievements</h2><span class="tag">All modes</span></div>';
+ if(!a)return '<section class="awards">'+title+'<div class="panel awardpanel"><p class="noawards">This player has not shared achievements yet. '+
+   'To share yours, open Community Hub, then My account in the game, tick “Import and sync achievements from this save” and save.</p></div></section>';
  const all=a.entries,done=all.filter(x=>x.seen),total=all.length,earned=done.length;
  const categories=[...db.maps.slice(0,4),'General'];
  const points=list=>fmt(list.reduce((sum,item)=>sum+item.points,0));

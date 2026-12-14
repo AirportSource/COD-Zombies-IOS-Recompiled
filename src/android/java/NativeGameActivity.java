@@ -648,6 +648,11 @@ public class NativeGameActivity extends Activity implements SurfaceHolder.Callba
             new Thread(()->{
                 try {
                     File runtime=runtimeDirectory();
+                    File arsenal=new File(getFilesDir(),"arsenal");
+                    if(new File(arsenal,"complete.v1").isFile()){
+                        try{ArsenalData.share(this instanceof ChallengeActivity?new File(getFilesDir(),"ios150"):arsenal,runtime);}
+                        catch(IOException err){android.util.Log.w("CODZ","Could not share saves",err);}
+                    }
                     if(challenge!=0)nativeCoop(30,challenge,0,"","","",0);
                     int result=nativeStart(runtime.getAbsolutePath(),next.renderWidth,next.renderHeight,next.logicalWidth);
                     runOnUiThread(()->{

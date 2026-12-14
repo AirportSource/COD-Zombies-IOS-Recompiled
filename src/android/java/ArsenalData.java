@@ -73,4 +73,29 @@ final class ArsenalData {
         }
         marker.createNewFile();
     }
+
+    static final String[] SAVES={"savedata1.i3d","savedata2.i3d","data-iphone/savedata1.i3d","data-iphone/savedata2.i3d"};
+    static long newest(File dir){
+        long t=0;
+        for(String name:SAVES){File f=new File(dir,name);if(f.isFile())t=Math.max(t,f.lastModified());}
+        return t;
+    }
+    // The base game and Arsenal run in separate folders. Before either starts,
+    // bring over the other folder's saves when they are newer, so achievements
+    // and progress carry between modes and across launches. Copies keep their
+    // dates, so an unchanged pair is never copied back and forth.
+    static void share(File from,File to)throws IOException{
+        long theirs=newest(from);
+        if(theirs==0||theirs<=newest(to))return;
+        for(String name:SAVES){
+            File src=new File(from,name),dest=new File(to,name);
+            if(!src.isFile())continue;
+            Files.createDirectories(dest.getParentFile().toPath());
+            File tmp=File.createTempFile("profile-",".tmp",dest.getParentFile());
+            try{
+                Files.copy(src.toPath(),tmp.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.COPY_ATTRIBUTES);
+                Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            }finally{tmp.delete();}
+        }
+    }
 }

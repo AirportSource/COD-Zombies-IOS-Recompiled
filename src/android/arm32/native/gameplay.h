@@ -37,14 +37,15 @@ static void local_steps(const SoloMotion *local,unsigned dt){
 
 /* iOS 1.5.0. At small time steps a walker can keep correcting against
  * the same wall while the path follower still requests a forward step.
- * Co-op keeps its original host-only fixed-barrier steering event.
- * Solo can also re-approach an exhausted path or detour on a distant
- * chase. The engine owns transforms, collision, damage and wave counts. */
+ * Only the authority may shorten the native timeout of a continuously
+ * isolated last walker. The engine owns death, replication and waves. */
+#include "round_recovery.h"
 typedef struct {int x,y,z;} WalkPoint;
 typedef struct {
     u32 entity,id,ai,target,seen,timer;
     WalkPoint goal,anchor,previous,retry;
     unsigned age,intent,changes,attempts;
+    RoundRecoveryState recovery;
     WalkPoint stall;
     unsigned stalled,approaches,mode,gap;
 } WalkWatch;
@@ -94,7 +95,7 @@ static void walker_recovery(u32 player,unsigned dt,int online){
        rd(player)!=0x2a4c98||rd(me)!=0x2b46dc||rd(me+0x98)!=player||
        rd(rd(0xa1a54c)+8)!=me||(net&&rd(net)!=0x2b27e0)||count>4)return;
     if(world!=lastWorld){lastWorld=world;memset(slots,0,sizeof slots);}
-    WalkPoint players[4];
+    WalkPoint players[4];u32 playerActors[4]={me};
     int solo=!online&&!count&&!room.active&&rd(rd(0xa1a54c))==0x2a6a68;
     if(!count&&!solo)return;
     if(count){
@@ -105,19 +106,22 @@ static void walker_recovery(u32 player,unsigned dt,int online){
             u32 peer=rd(peers+4*i),actor=rd(peer+0xe4),root=rd(actor+28);
             if(rd(peer)!=0x2aca90||rd(actor)!=0x2b46dc||rd(root)!=0x2a2954)return;
             if(actor==me&&(rd(peer+0xe0)&0x300)==0x300)owner=1;
-            players[i]=walk_point(root);
+            playerActors[i]=actor;players[i]=walk_point(root);
         }
         if(!owner)return;
     }else{
         if(room.active||rd(rd(me+28))!=0x2a2954)return;
         players[0]=walk_point(rd(me+28));
     }
+    for(unsigned i=0;i<(count?count:1);i++)
+        if(!walk_close(players[i],(WalkPoint){0},1000000,1000000))return;
     /* Keep queues intact. Even a damaged or non-walking neighbour counts
      * as an obstruction. If the local census overflows, skip this sample. */
     u32 actors[64];WalkPoint positions[64];unsigned total=0;
     for(u32 j=0;j<n;j++){
         u32 e=rd(list+4*j);
-        if(rd(e)!=0x2b46dc||rd(rd(e+0x90))!=0x2a4fb8||rd(rd(e+28))!=0x2a2954)continue;
+        if(rd(e)!=0x2b46dc||rd(rd(e+0x90))!=0x2a4fb8)continue;
+        if(rd(rd(e+28))!=0x2a2954)return;
         if(total>=64)return;
         actors[total]=e;positions[total++]=walk_point(rd(e+28));
     }
@@ -127,16 +131,18 @@ static void walker_recovery(u32 player,unsigned dt,int online){
         u32 board=rd(target+0x6c),root=rd(target+28),timer=rd(ai+64);
         /* Attacking and vaulting are legitimate stationary states. Only
          * track intact walkers, never a damaged actor or a crawler. */
-        int chase=solo&&target==me&&rd(target+0x98)==player;
+        int chase=0;
+        for(unsigned i=0;i<(count?count:1);i++)
+            if(target==playerActors[i]&&rd(target+0x98))chase=1;
         unsigned action=rd(ai+36)&65535;
         if(!id||rd(ai+24)!=e||!layout_ptr(ai,140)||(rd(e+16)&~0x20u)!=0xa1ccd7||
            rd(hp)!=0x2b4b4c||!rd(hp+20)||rd(hp+20)!=rd(hp+24)||
            rd(col)!=0x2a3490||rd(nav)!=0x2a8f1c||rd(nav+28)!=e||!(rd(nav+88)&255)||
            rd(motion)!=0x2b49b4||rd(motion+84)||rd(ai+52)<1||rd(ai+52)>8||
-           !(rd(ai+120)&255)||(action&&(!solo||action!=0x100))||!timer||timer>30000||
+           !(rd(ai+120)&255)||(action&&(action!=0x100||(!solo&&!chase)))||!timer||timer>30000||
            rd(target)!=0x2b46dc||rd(root)!=0x2a2954||
            (!chase&&(rd(board)!=0x2a24a0||rd(board+20)!=target||rd(target+0x98))))continue;
-        if(solo&&(rd(col+36)!=0x16000||rd(motion+20)!=e||rd(hp+60)!=e))continue;
+        if(rd(col+36)!=0x16000||rd(motion+20)!=e||rd(hp+60)!=e)continue;
         WalkPoint here=positions[j],goal=walk_point(root);
         WalkPoint contact={(int)rd(col+40),(int)rd(col+44),(int)rd(col+48)};
         if(!walk_close(here,contact,40,40)||!walk_close(here,(WalkPoint){0},1000000,1000000)||
@@ -144,14 +150,14 @@ static void walker_recovery(u32 player,unsigned dt,int online){
         int nearBoard=!chase&&walk_close(here,goal,900,1000000);
         /* motion state 2 with an exhausted route, while the native stall
          * clock still ticks. State 0 includes scripted spawn waits. */
-        int approach=solo&&nearBoard&&walk_close(here,goal,540,360)&&
+        int approach=nearBoard&&walk_close(here,goal,540,360)&&
             !rd(nav+48)&&!rd(motion+28)&&rd(motion+32)==2;
         /* Replanning temporarily empties the route about once a second.
          * Count a short gap toward observation only, never as intent. */
-        int planning=solo&&!nearBoard&&!rd(nav+48)&&!rd(motion+28)&&rd(motion+32)==2;
+        int planning=!nearBoard&&!rd(nav+48)&&!rd(motion+28)&&rd(motion+32)==2;
         if(!approach&&!planning&&(nearBoard||!rd(nav+48)))continue;
         if(chase&&(rd(motion+32)!=2||walk_close(here,goal,2400,1000000)))continue;
-        unsigned mode=approach?1:chase?2:0;
+        unsigned mode=(approach?1:chase?2:0)+4*count;
         unsigned blocked=0;
         for(unsigned i=0;i<(count?count:1);i++)blocked|=walk_close(here,players[i],1550,1300);
         for(unsigned i=0;i<total;i++)if(i!=j)blocked|=walk_close(here,positions[i],420,480);
@@ -163,7 +169,7 @@ static void walker_recovery(u32 player,unsigned dt,int online){
         }
         if(!s)continue;
         if(s->entity!=e||s->id!=id||s->ai!=ai||s->target!=target||s->mode!=mode||
-           (solo&&epoch-s->seen!=1)||
+           epoch-s->seen!=1||
            !walk_close(goal,s->goal,chase?240:0,chase?100:0)||!walk_close(here,s->retry,650,300)){
             *s=(WalkWatch){.entity=e,.id=id,.ai=ai,.target=target,.goal=goal,.retry=here,.mode=mode,.stall=here};
         }
@@ -186,18 +192,22 @@ static void walker_recovery(u32 player,unsigned dt,int online){
             if(!walk_close(here,s->previous,0,40))s->changes++;
         }
         s->seen=epoch;s->timer=timer;s->previous=here;
-        if(planning)continue;
-        /* Even a failed detour can restart the clock. Keep its attempt
-         * count at the same obstruction, then require another full stall
-         * before letting the engine expire the final solo walker. */
-        unsigned tried=approach?s->approaches:s->attempts;
-        if(solo&&total==1&&(pursuing||approach)&&tried>=2&&s->stalled>=12000&&timer<=18000&&
-           timer>1000&&!(rd(ai+120)&0xff00)&&!rd(ai+60)&&
-           !walk_close(here,players[0],2400,1000000)){
+        /* Measure the whole interval with one actor, clear of every
+         * player. Brief path rebuilds may bridge observations, but only
+         * active pursuit or an exhausted approach can trigger expiry. */
+        int isolated=total==1;
+        for(unsigned i=0;i<(count?count:1);i++)
+            if(walk_close(here,players[i],2400,1000000))isolated=0;
+        int eligible=isolated&&(pursuing||approach||(planning&&s->gap<=250));
+        int ready=round_recovery_update(&s->recovery,(RoundRecoverySample){
+            .epoch=epoch,.ms=ms,.timer=timer,.x=here.x,.y=here.y,.z=here.z,
+            .eligible=eligible,
+            .defer=planning||timer<=1000||(rd(ai+120)&0xff00)||rd(ai+60)});
+        if(ready){
             word(ai+64)=1;
-            s->approaches=s->attempts=0;
             continue;
         }
+        if(planning||(!solo&&(approach||chase)))continue;
         if(approach){
             /* The normal barrier approach offsets the goal by the actor
              * radius. At small time steps that point may be unreachable.

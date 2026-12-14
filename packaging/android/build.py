@@ -6,8 +6,8 @@ repo=Path(__file__).resolve().parents[2]
 root=Path(sys.argv[1]).resolve()
 build=Path(sys.argv[2]).resolve()
 out=Path(sys.argv[3]).resolve()
-version='0.3.18'
-code=17
+version='0.3.19'
+code=18
 if build.exists() and any(build.iterdir()):raise RuntimeError('Use an empty build folder')
 if not os.environ.get('ZED_LOCAL_PASS'):raise RuntimeError('Existing signing key required')
 key=Path.home()/'.android/codzrecompiled/codzrecompiled.p12'
@@ -116,7 +116,7 @@ def package(bits):
         for f in (base/'third_party').rglob('*'):
             if f.is_file() and (is64 or f.name.startswith(('LICENSE','NOTICE','README'))):
                 dest.write(f,'assets/notices/source/'+f.relative_to(base).as_posix())
-        files=[*arm.glob('*.inc'),*arm.glob('*.h'),arm/'host64.c',arm/'coop64.c',arm/'jni64.c',arm/'pvrtc.cpp',arm/'import64/entry.c',arm/'import64/enter.S',arm/'import64/translate.inc'] if is64 else [a/'native'/n for n in ('room_lan.inc','room.inc','room_wire.inc','lan.inc','decompress.c','camera.c','widescreen.c','gamepad.c','sprint.c','sprint.h','motion.h','gameplay.h','remote_pose.h','bridge.S','community.h','public_flow.inc','coop.c','online_play.inc')]
+        files=[*arm.glob('*.inc'),*arm.glob('*.h'),arm/'host64.c',arm/'coop64.c',arm/'jni64.c',arm/'pvrtc.cpp',arm/'import64/entry.c',arm/'import64/enter.S',arm/'import64/translate.inc'] if is64 else [a/'native'/n for n in ('room_lan.inc','room.inc','room_wire.inc','lan.inc','decompress.c','camera.c','widescreen.c','gamepad.c','sprint.c','sprint.h','motion.h','gameplay.h','round_recovery.h','remote_pose.h','bridge.S','community.h','public_flow.inc','coop.c','online_play.inc')]
         for f in files:
             if f.name not in ('mk-song.h','mk-ui.h'):
                 dest.write(f,'assets/notices/source/'+f.relative_to(base).as_posix())

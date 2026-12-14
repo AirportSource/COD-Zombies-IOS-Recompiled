@@ -35,7 +35,7 @@ enum {WORLD=0x1000,LIST=0x1400,ME=0x1800,CTRL=0x1c00,LEVEL=0x2000,MYROOT=0x2400,
       ROOT=0x5800,GOAL=0x5c00,BOARD=0x6000,DEST=0x6400};
 enum Case {SOLO,HOST,GUEST,INJURED,NEAR_PLAYER,NEAR_BOARD,PURSUIT,NO_MOTION,MOVING,CROWD,
     WINDOW,ATTACK,SPAWN,VAULT,DISABLED,CLOSE_PLAYER,WINDOW_WOUNDED,TRAIN,CHASE,
-    STUCK_LAST,STUCK_PAIR,NATIVE_RESET,RESUMED,REUSED,ONLINE,NEIGHBOUR,BAD_CONTACT,PAUSED,SWITCH,WITH_PLAYER,WINDOW_HOST,CHASE_LAST,CASES};
+    STUCK_LAST,STUCK_PAIR,NATIVE_RESET,RESUMED,REUSED,ONLINE,NEIGHBOUR,BAD_CONTACT,PAUSED,SWITCH,WITH_PLAYER,WINDOW_HOST,CHASE_LAST,HOST_LOST,GUEST_LAST,HOST_NEAR,HOST_CHASE,HOST_TRAIN,LATE_PAIR,LATE_PLAYER,REPLANS,REPLAN_MOVES,REPLAN_PAUSES,CASES};
 static void test(enum Case kind,unsigned fps){
     walker_recovery(0,0,0);
     memset(arena,0,sizeof arena);
@@ -45,11 +45,12 @@ static void test(enum Case kind,unsigned fps){
     word(ME+0x98)=CTRL;word(CTRL)=0x2a4c98;word(CTRL+0x118)=ME;
     word(ME+28)=MYROOT;word(OTHER+28)=ROOT2;word(WALKER+28)=ROOT;word(GOAL+28)=DEST;
     word(MYROOT)=word(ROOT2)=word(ROOT)=word(DEST)=0x2a2954;
-    if(kind==HOST||kind==GUEST||kind==WINDOW_HOST){
+    int coop=kind==HOST||kind==GUEST||kind==WINDOW_HOST||(kind>=HOST_LOST&&kind<=HOST_TRAIN);
+    if(coop){
         word(0xa1513c)=NET;word(NET)=0x2b27e0;word(NET+0x104)=PEERS;word(NET+0x108)=2;
-        word(PEERS)=P1;word(PEERS+4)=P2;word(P1)=word(P2)=0x2aca90;
+        word(ROOT2+56)=-8000;word(PEERS)=P1;word(PEERS+4)=P2;word(P1)=word(P2)=0x2aca90;
         word(P1+0xe4)=ME;word(P2+0xe4)=OTHER;
-        word(P1+0xe0)=kind==GUEST?0x100:0x300;word(P2+0xe0)=kind==GUEST?0x200:0;
+        word(P1+0xe0)=(kind==GUEST||kind==GUEST_LAST)?0x100:0x300;word(P2+0xe0)=(kind==GUEST||kind==GUEST_LAST)?0x200:0;
     }
     word(WALKER+4)=65537;word(WALKER+16)=0xa1ccd7;word(WALKER+0x90)=AI;word(AI)=0x2a4fb8;
     word(AI+24)=WALKER;word(AI+28)=GOAL;word(AI+52)=2;word(AI+120)=1;
@@ -85,13 +86,18 @@ static void test(enum Case kind,unsigned fps){
             word(ROOT2+56)=kind==NEIGHBOUR?2200:9900;word(ROOT2+64)=-200;
         }
     }
+    if(kind==HOST_NEAR){word(ROOT2+56)=2346;word(ROOT2+64)=1000;}
+    if(kind==HOST_CHASE||kind==HOST_TRAIN){
+        word(AI+28)=OTHER;word(OTHER+0x98)=CTRL;word(AI+36)=0x100;
+        word(MOTION+28)=word(NAV+48)=1;word(ROOT2+56)=-10134;
+    }
     if(kind==CHASE||kind==TRAIN||kind==CHASE_LAST){
         word(MOTION+32)=2;word(AI+28)=ME;word(AI+36)=0x100;
         word(MYROOT+56)=-10134;word(MYROOT+64)=-2843;
     }
     unsigned t=0,approaches=0,expire=0;
     unsigned detours=0;
-    unsigned until=kind==CHASE_LAST?26000:kind>=WINDOW?15000:5400;
+    unsigned until=kind>=REPLANS?55000:kind==CHASE_LAST?29900:kind>=WINDOW?22000:5400;
     u32 initialMask=word(COL+36),health=word(HP+20),flags=word(WALKER+16);
     for(unsigned frame=1;t<until;frame++){
         unsigned next=frame*1000/fps;
@@ -103,20 +109,28 @@ static void test(enum Case kind,unsigned fps){
             if(word(AI+136)>next-t)word(AI+136)-=next-t;
             else {word(AI+136)=0;ACCESS(uint8_t,AI+121)=0;}
         }
+        if(kind==LATE_PAIR&&next<8000){word(WORLD+20)=2;word(LIST+4)=OTHER;word(OTHER+0x90)=AI;}
+        if(kind==LATE_PAIR&&next>=8000)word(WORLD+20)=1;
+        if(kind==LATE_PLAYER&&next<8000){word(MYROOT+56)=2346;word(MYROOT+64)=1800;}
+        if(kind==LATE_PLAYER&&next>=8000)word(MYROOT+56)=-10134;
+        if(kind==HOST_LOST&&next>=14000)word(P1+0xe0)=0x100;
+        if(kind==HOST_TRAIN)word(ROOT2+56)=-10134+next%5000;
         if(kind==TRAIN)word(ROOT+56)=word(COL+40)=10000+((next/2000)%2?2000-next%2000:next%2000);
         if(kind==RESUMED&&next>=9000)word(ROOT+56)=word(COL+40)=2590;
         if(kind==REUSED&&next>=9000)word(WALKER+4)=65538;
         if(kind==PAUSED&&next>=9000&&t<9000)walker_recovery(0,0,0);
         if(kind==SWITCH&&next>=8500)word(AI+28)=ME;
         if(kind==WITH_PLAYER&&next>=8100)word(MYROOT+56)=2480,word(MYROOT+64)=-720;
-        if(kind==NATIVE_RESET)word(AI+64)=30000-next%2700;
+        if(kind==REPLAN_MOVES)word(ROOT+56)=word(COL+40)=2346+next/350;
+        if(kind==REPLAN_PAUSES&&next>=30000&&t<30000)walker_recovery(0,0,0);
+        if(kind==NATIVE_RESET||kind>=REPLANS)word(AI+64)=30000-next%2700;
         if(word(AI+60)){
             if(word(AI+60)>next-t)word(AI+60)-=next-t;
             else {word(AI+60)=0;word(AI+36)=0;}
         }
         u32 flagsBefore=word(AI+36),waypoint=word(AI+136);
         u32 timer=word(AI+64),x=word(ROOT+56),z=word(ROOT+64);
-        walker_recovery(CTRL,next-t,kind==ONLINE||kind==HOST||kind==GUEST);
+        walker_recovery(CTRL,next-t,kind==ONLINE||coop);
         assert(word(ROOT+56)==x&&word(ROOT+64)==z&&word(COL+36)==initialMask);
         assert(word(HP+20)==health&&word(WALKER+16)==flags);
         if(word(AI+36)!=flagsBefore){
@@ -127,18 +141,20 @@ static void test(enum Case kind,unsigned fps){
         if(!waypoint&&word(AI+136))detours++;
         if(word(AI+64)!=timer){
             assert(word(AI+64)==1);
-            if(kind==CHASE_LAST)assert(detours==2&&next>=22500);
-            else assert(kind==STUCK_LAST&&next>=12000&&approaches==2);
+            if(kind==REPLANS)assert(next>=45000);
+            else if(kind==CHASE_LAST)assert(detours==2&&next>=28500);
+            else if(kind==WINDOW_HOST||kind==HOST_CHASE)assert(next>=18000&&!approaches);
+            else assert(kind==STUCK_LAST&&next>=18000&&approaches==2);
             expire++;break;
         }
         t=next;
     }
     if(kind>=WINDOW){
         if(kind==WINDOW)assert(approaches==1);
-        else if(kind==STUCK_LAST||kind==STUCK_PAIR)assert(approaches==2);
+        else if(kind==STUCK_LAST||kind==STUCK_PAIR||kind==LATE_PAIR||kind==LATE_PLAYER)assert(approaches==2);
         else if(kind==REUSED||kind==RESUMED||kind==PAUSED||kind==SWITCH||kind==WITH_PLAYER)assert(approaches>=1);
         else assert(!approaches);
-        assert(expire==(kind==STUCK_LAST||kind==CHASE_LAST));
+        assert(expire==(kind==STUCK_LAST||kind==CHASE_LAST||kind==WINDOW_HOST||kind==HOST_CHASE||kind==REPLANS));
         assert(!sent);
         if(kind==CHASE)assert(word(AI+136)==900);
         else assert(!word(AI+136));
