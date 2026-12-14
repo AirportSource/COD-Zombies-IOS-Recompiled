@@ -17,7 +17,7 @@ const icons={
 };
 const icon=(name,cls='')=>'<svg aria-hidden="true" class="'+cls+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[name]+'"/></svg>';
 const fmt=x=>Number(x).toLocaleString('en-US');
-const time=v=>{let s=Math.max(0,Math.floor(v/1000)),m=Math.floor(s/60);return (m>=60?Math.floor(m/60)+':':'')+String(m%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const time=v=>{const m=Math.floor(Math.max(0,v)/60000);return m<1?'Just started':m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'};
 const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
 const profile=name=>'#player/'+encodeURIComponent(name);
 const now=()=>Date.now()+offset;
@@ -40,13 +40,18 @@ function art(i){
   return '<span class="thumb"><svg aria-hidden="true" viewBox="0 0 84 52" preserveAspectRatio="xMidYMid slice"><rect width="84" height="52" fill="'+c+'"/><circle cx="'+[66,61,34,25,61][i]+'" cy="15" r="11" fill="#fff2d6" opacity=".62"/><path d="M0 14l32 4 10-4 16 4 28 1v6L0 22zM0 28l26-3 56 6v3z" fill="#fff" opacity=".14"/><g fill="#202327" stroke="#202327" stroke-width=".45">'+scenes[i]+'</g><path fill="#0a0b0e" opacity=".8" d="M0 37l27 7 15 1 42-9v16H0z"/><path d="M0 32l42 6 39-4-25 6L0 39z" fill="#fff" opacity=".15"/></svg></span>';
 }
 const metric=(i,value,text)=>'<div class="metric">'+icon(i)+'<div><strong>'+value+'</strong><span>'+text+'</span></div></div>';
-const status=m=>'<span class="state '+m.state+'">'+(m.state==='waiting'?'Waiting':m.round?'Round '+m.round:m.ended?'Finished':'Playing')+'</span>';
-let boardType='reported',gameMode='all';
+const status=m=>'<span class="state '+m.state+'">'+(m.state==='waiting'?'Lobby open':m.round?'Round '+m.round:m.ended?'Finished':'In progress')+'</span>';
+const modeName=m=>m==='coop'?'Co-op':m==='solo'?'Solo':'';
+function squad(m){
+ let dots='';for(let i=0;i<Math.min(m.capacity,8);i++)dots+='<i'+(i<m.players?' class="on"':'')+'></i>';
+ return '<span class="squad" title="'+m.players+' of '+m.capacity+' players"><span class="dots" aria-hidden="true">'+dots+'</span><span>'+m.players+'/'+m.capacity+'</span></span>';
+}
+const boardType='reported';let gameMode='all';
 let rows=[],games=[],detail=null,next=null,morePending=false,serial=0,lookupSerial=0;
 let loading=false,searchTimer,lookupTimer;
-const value=n=>n==null?'–':fmt(n);
-const byName=()=>boardType==='confirmed'?'Confirmed':'Reported';
-const boardControls=()=>db.demo?'':'<div class="scope">'+tabs('source',[['reported','Reported'],['confirmed','Confirmed']],boardType)+tabs('mode',[['all','All modes'],['solo','Solo'],['coop','Co-op']],gameMode)+'</div>';
+const value=n=>n==null?'<span class="na" title="Not reported">–</span>':fmt(n);
+const sortLabel={round:'Best round',kills:'Kills',revives:'Revives',count:'Matches',score:'Score',headshots:'Headshots'};
+const boardControls=()=>db.demo?'':'<div class="scope">'+tabs('mode',[['all','All modes'],['solo','Solo'],['coop','Co-op']],gameMode)+'</div>';
 const cleanQuery=text=>/^[A-Za-z0-9_-]{0,30}$/.test(text.trim());
 const alive=p=>db.matches.some(m=>m.members.some(a=>a.name===p.name));
 function choices(){
@@ -132,8 +137,8 @@ function awardSpan(minutes){
  return [d&&d+'d',h&&h+'h',m&&m+'m'].filter(Boolean).join(' ');
 }
 function awardPanel(a){
+ if(!a)return '';
  const title='<div class="section-title"><h2>'+icon('trophy')+'Achievements</h2><span class="tag">All modes</span></div>';
- if(!a)return '<section class="awards">'+title+'<div class="panel noawards">No achievements shared yet. To share yours, open Community Hub → My account in the game.</div></section>';
  const all=a.entries,done=all.filter(x=>x.seen),total=all.length,earned=done.length;
  const categories=[...db.maps.slice(0,4),'General'];
  const points=list=>fmt(list.reduce((sum,item)=>sum+item.points,0));
@@ -182,40 +187,56 @@ function progressPanel(progress){
   p.maps.map((m,i)=>'<div class="savegrid"><b>'+db.maps[i]+'</b><span>'+fmt(m.kills)+'</span><span>'+fmt(m.wave)+'</span></div>').join('')+
   '<p>'+device+' · '+new Date(captured).toLocaleDateString()+' · '+(db.demo?'Fictional save.':'Latest shared save.')+' Excluded from match history and rankings.</p></div></section>';
 }
+const secondCol=()=>page==='rankings'&&['score','headshots'].includes(sort)?sort:'kills';
 function person(p,i,full=false){
-  const scoring=full&&['score','headshots'].includes(sort);
-  const number=scoring?p[sort]:p.kills;
-  const label=scoring?(sort==='score'?'Score':'Headshots'):'Kills';
+  const live=alive(p)?'<span class="livetag">Playing now</span>':'';
+  const best=p.round&&p.map!=null?'Best on '+db.maps[p.map]:'';
+  const sub=full?(live||best):i?(p.round?db.maps[p.map]:''):(live||p.count+' '+(p.count===1?'match':'matches'));
   const rank=i>0?'<span class="rank '+(['','gold','silver','bronze'][i]||'')+'">'+i+'</span>':'';
-  return '<a class="person" href="'+profile(p.name)+'">'+rank+avatar(p.name)+'<span class="grow"><b>'+esc(p.name)+'</b><small>'+(i&&p.count?(p.round?db.maps[p.map]:p.count+' matches'):alive(p)?'In a live session':p.count+' matches')+'</small></span>'+
-    (full?'<span class="num '+(sort==='count'?'':'optional')+'">'+fmt(p.count)+'<small>Matches</small></span><span class="num '+(['count','revives'].includes(sort)?'optional':'')+'">'+value(number)+'<small>'+label+'</small></span><span class="num '+(sort==='revives'?'':'optional')+'">'+value(p.revives)+'<small>Revives</small></span>':'')+
-    '<span class="points" title="Best round"><img src="/art/mark.svg" alt="Best round">'+(p.round||'–')+'</span></a>';
+  const ranked=page==='rankings';
+  const cols=full?[['count'],[secondCol()],['revives']].map(([k])=>'<span class="num'+(ranked&&sort===k?' on':'')+'">'+value(p[k])+'</span>').join(''):'';
+  return '<a class="person" href="'+profile(p.name)+'">'+rank+avatar(p.name)+'<span class="grow"><b>'+esc(p.name)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span>'+cols+
+    '<span class="points'+(!ranked||sort==='round'?' on':'')+'" title="Best round"><img src="/art/mark.svg" alt="">'+(p.round||'–')+'</span></a>';
+}
+function personHead(ranked){
+  const col=(k,label)=>'<span class="num'+(ranked&&sort===k?' on':'')+'">'+label+'</span>';
+  return '<div class="person colhead" aria-hidden="true">'+(ranked?'<span class="rank">#</span>':'')+'<span class="grow">Player</span>'+col('count','Matches')+col(secondCol(),sortLabel[secondCol()])+col('revives','Revives')+'<span class="points'+(!ranked||sort==='round'?' on':'')+'">Best round</span></div>';
 }
 function table(games,finished=false){
   if(!games.length&&!finished&&filter===-1&&state==='any'&&(page==='overview'||page==='matches'))
-    return '<div class="panel empty">No public matches are live right now.<br>To share a public game, sign in to Online and open Community Hub → My account.</div>';
+    return '<div class="panel empty"><b>No public matches right now.</b><span>To list your own games here, sign in to Online and open Community Hub → My account in the game.</span></div>';
   if(!games.length)return '<div class="panel empty">No matches found for these filters.</div>';
-  return '<div class="panel"><div class="row colhead"><span>Map / host</span><span>'+(finished?'Final round':'Status')+'</span><span class="squadcap" aria-label="Squad size">Squad</span><span class="stamp">'+(finished?'Ended':'Time')+'</span><span></span></div>'+
-    games.map(m=>'<button data-match="'+m.id+'" class="row"><span class="name">'+art(m.map)+'<span><b>'+db.maps[m.map]+'</b><small>'+esc(m.host||'Anonymous')+'</small></span></span>'+status(m)+'<span class="players">'+icon('users')+m.players+'/'+m.capacity+'</span><span class="stamp" '+(finished?'':'data-start="'+m.started+'"')+'>'+(finished?minutes((now()-Date.parse(m.ended))/1000):time(now()-Date.parse(m.started)))+'</span>'+icon('next','arrow')+'</button>').join('')+'</div>';
+  return '<div class="panel list"><div class="row colhead" aria-hidden="true"><span>Match</span><span>'+(finished?'Final round':'Status')+'</span><span>Squad</span><span class="stamp">'+(finished?'Ended':'Duration')+'</span><span class="arrow"></span></div>'+
+    games.map(m=>'<button data-match="'+m.id+'" class="row"><span class="name">'+art(m.map)+'<span><b>'+db.maps[m.map]+'</b><small>'+[modeName(m.mode),m.host?'Host '+esc(m.host):'Unlisted host'].filter(Boolean).join(' · ')+'</small></span></span>'+status(m)+squad(m)+'<span class="stamp" '+(finished?'':'data-start="'+m.started+'"')+'>'+(finished?minutes((now()-Date.parse(m.ended))/1000):time(now()-Date.parse(m.started)))+'</span>'+icon('next','arrow')+'</button>').join('')+'</div>';
 }
 const tabs=(key,choices,selected)=>'<div class="tabs">'+choices.map(([val,label])=>'<button data-'+key+'="'+val+'" aria-pressed="'+(val===selected)+'">'+label+'</button>').join('')+'</div>';
 const maps=()=>'<select id="maps" aria-label="Filter by map">'+['All maps',...db.maps].map((s,i)=>'<option value="'+(i-1)+'" '+(i-1===filter?'selected':'')+'>'+s+'</option>').join('')+'</select>';
 const refresh=()=>'<button class="refresh" aria-label="Refresh matches" title="Refresh matches">'+icon('update')+'</button>';
 const more=(url,title)=>'<a class="more" href="#'+url+'">'+title+icon('arrow')+'</a>';
-const updated=()=>'<div class="tabfoot"><span id="asof">Updated '+new Date(db.updated).toLocaleTimeString('en-GB')+'</span><span>'+(games.length>24?'Refresh for new results':'Refreshes every 20s')+'</span></div>';
+const updated=()=>'<div class="tabfoot"><span id="asof">Updated '+new Date(db.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'</span><span>'+(games.length>24?'Refresh for new results':'Updates every 20 seconds')+'</span></div>';
 function overview(){
   const people=db.leaders;
-  return '<div class="hero"><div class="wrap"><div class="eyebrow">Zombies Recompiled</div><h1>Community hub</h1><div class="metrics">'+
-    metric('users',fmt(db.totals.players),'Players in sessions')+metric('live',db.totals.playing,'Active matches')+metric('session',db.totals.waiting,'Open lobbies')+
+  return '<div class="hero"><div class="wrap"><div class="eyebrow">Zombies Recompiled</div><h1>Community Hub</h1><p class="lede">Public lobbies, live matches and the best runs from players who share their games.</p><div class="metrics">'+
+    metric('users',fmt(db.totals.players),'Players in public sessions')+metric('live',fmt(db.totals.playing),'Matches in progress')+metric('session',fmt(db.totals.waiting),'Open lobbies')+
     '</div></div></div><div class="grid wrap content"><section><div class="section-title"><h2>'+icon('live')+'Live matches</h2><div>'+maps()+refresh()+'</div></div>'+table(games.slice(0,6))+
-    (games.length>6?more('matches','View all matches'):'')+updated()+'</section>'+
-    '<aside><div class="section-title listtitle"><h2>'+icon('trophy')+'Top survivors</h2><span class="tag">'+(db.demo?'Best round':byName()+' rounds')+'</span></div><div class="panel">'+
+    (games.length>6?more('matches','View all matches'):'')+updated()+'<p class="hint">'+icon('users')+'<span>Join an open lobby from the <b>Server Browser</b> in the game.</span></p></section>'+
+    '<aside><div class="section-title listtitle"><h2>'+icon('trophy')+'Top survivors</h2><span class="tag">Best round</span></div><div class="panel">'+
     (people.slice(0,6).map((p,i)=>person(p,i+1)).join('')||'<div class="empty">No records yet</div>')+more('rankings','Full leaderboard')+'</div></aside></div>';
 }
 const searchBox=(id,val='')=>'<label class="searchbar">'+icon('search')+'<input autocomplete="off" type="search" aria-label="Player name" id="'+id+'" placeholder="Search by player name" value="'+esc(val)+'"></label>';
 const heading=(label,name)=>'<div class="eyebrow">'+label+'</div><h1>'+esc(name)+'</h1>';
+function mapCards(rows){
+ const all=db.maps.map((name,i)=>{
+   const list=rows.filter(r=>r.map===i);if(!list.length)return '';
+   const top=k=>Math.max(0,...list.filter(r=>r.mode===k).map(r=>r.round||0));
+   const best=Math.max(...list.map(r=>r.round||0)),count=list.reduce((a,r)=>a+r.count,0);
+   const split=[['solo','Solo'],['coop','Co-op']].filter(([k])=>top(k)).map(([k,l])=>l+' '+top(k)).join(' · ');
+   return '<article class="mapcard">'+art(i)+'<div><b>'+esc(name)+'</b><small>'+count+' '+(count===1?'match':'matches')+(split?' · '+split:'')+'</small></div><span class="points" title="Best round"><img src="/art/mark.svg" alt="">'+(best||'–')+'</span></article>';
+ }).join('');
+ return all?'<div class="section-title"><h2>By map</h2><span class="tag">Best round</span></div><div class="mapcards">'+all+'</div>':'';
+}
 function resultList(found,compact=false){
-  return found.length?found.slice(0,compact?9:found.length).map(p=>person(p,0,!compact)).join('')+(compact?'':moreButton()):'<div class="empty">'+(loading?'Loading…':'No public players found.')+'</div>';
+  return found.length?(compact?'':personHead(false))+found.slice(0,compact?9:found.length).map(p=>person(p,0,!compact)).join('')+(compact?'':moreButton()):'<div class="empty">'+(loading?'Loading…':'No public players found.')+'</div>';
 }
 function view(){
  if(page==='overview')return overview();
@@ -225,20 +246,24 @@ function view(){
  }
  if(page==='rankings'){
   const list=rows;
-  return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title rankfilters">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches'],['score','Score'],['headshots','Headshots']],sort)+maps()+'</div><div class="panel statgrid">'+
-   (list.map((p,i)=>person(p,i+1,true)).join('')||'<div class="empty">'+(loading?'Loading…':'No ranked results found.')+'</div>')+moreButton()+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':boardType==='confirmed'?'Confirmed by an independent source.':'Self-reported results, not verified records.')+' Missing values are excluded from that ranking.</div>';
+  return heading('Completed matches','Leaderboards')+boardControls()+'<div class="section-title rankfilters">'+tabs('sort',[['round','Best round'],['kills','Kills'],['revives','Revives'],['count','Matches'],['score','Score'],['headshots','Headshots']],sort)+maps()+'</div><div class="panel statgrid ranked">'+
+   (list.length?personHead(true)+list.map((p,i)=>person(p,i+1,true)).join(''):'<div class="empty">'+(loading?'Loading…':'No ranked results found.')+'</div>')+moreButton()+'</div><div class="tabfoot">'+(db.demo?'Fictional results for this preview.':'Scores are sent by the game and are not verified.')+' Players without a value are left out of that ranking.</div>';
  }
- if(page==='players')return heading('Community directory','Players')+'<p class="sub">Only players who choose to list their Hub profile appear here. Names are self-reported. Sign in to Online, then open Community Hub → My account to join.</p>'+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(rows)+'</div>';
+ if(page==='players')return heading('Community directory','Players')+'<p class="sub">Players who chose to list their profile. To appear here, sign in to Online and open Community Hub → My account in the game.</p>'+boardControls()+searchBox('query',query)+'<div class="statgrid panel" id="results">'+resultList(rows)+'</div>';
  if(page.startsWith('player/')){
   const p=detail?.person;
-  let link='<a class="link" href="#players">'+icon('back')+' Player directory</a><br>';
+  let link='<a class="link" href="#players">'+icon('back')+' Player directory</a>';
   if(loading)return link+'<div class="empty">Loading…</div>';
   if(!p)return link+'<div class="empty">This profile is unavailable.</div>';
   const finished=games,active=detail.live;
-  return link+heading('Player profile',p.name)+boardControls()+'<div class="section-title"><h2>Match totals</h2>'+maps()+'</div><div class="metrics">'+metric('trophy',p.round||'–','Best round')+metric('session',p.count,'Matches')+metric('skull',value(p.kills),'Kills')+metric('users',value(p.revives),'Revives')+metric('session',value(p.score),'Score')+metric('skull',value(p.headshots),'Headshots')+metric('clock',(p.seconds/3600).toFixed(1)+'h','Time played')+'</div>'+
-    awardPanel(detail.achievements)+
+  const played=p.seconds>=3600?(p.seconds/3600).toFixed(1)+' h':p.seconds>0?Math.max(1,Math.round(p.seconds/60))+' min':null;
+  const stats=[['trophy',p.round||null,'Best round'],['session',p.count,'Matches'],['skull',p.kills,'Kills'],['users',p.revives,'Revives'],['medal',p.score,'Score'],['skull',p.headshots,'Headshots'],['clock',played,'Time played']]
+    .filter(x=>x[1]!=null).map(([i,v,label])=>metric(i,typeof v==='number'?fmt(v):v,label)).join('');
+  return link+'<div class="profilehead">'+avatar(p.name)+'<div>'+heading('Player profile',p.name)+(active.length?'<span class="livetag">Playing now</span>':'')+'</div></div>'+boardControls()+
+    '<div class="section-title"><h2>Match totals</h2>'+maps()+'</div><div class="metrics">'+stats+'</div>'+
+    mapCards(detail.byMap||[])+awardPanel(detail.achievements)+
     (active.length?'<div class="section-title"><h2>Live now</h2></div>'+table(active)+'<br>':'')+'<div class="section-title"><h2>Match history</h2></div>'+
-    (finished.length?table(finished,true)+moreButton():'<p>No finished matches.</p>')+progressPanel(detail.progress);
+    (finished.length?table(finished,true)+moreButton():'<div class="panel empty">No finished matches yet.</div>')+progressPanel(detail.progress);
  }
  return overview();
 }
@@ -261,7 +286,7 @@ function route(){
  const p=location.hash.slice(1);
  page=['matches','players','rankings'].includes(p)||p.startsWith('player/')?p:'overview';
  awardMap=-1;awardState='all';awardPage=0;
- gameMode='all';if(page==='overview')boardType='reported';filter=-1;state='any';sort='round';query='';
+ gameMode='all';filter=-1;state='any';sort='round';query='';
  if(db)reload();window.scrollTo(0,0);
 }
 function modal(dialog,title,body){
@@ -299,27 +324,28 @@ function match(id,m=findMatch(id)){
  const fields=[['score','Score'],['kills','Kills'],['headshots','Headshots'],['revives','Revives']];
  function line(a){
    if(m.state==='waiting')return '';
-   if(fields.every(([k])=>a[k]==null)){
+   const shown=fields.filter(([k])=>a[k]!=null);
+   if(!shown.length){
      const pending=m.ended?(now()-Date.parse(m.ended)<300000?'Awaiting result':'No result shared'):
        a.name===m.host?'Awaiting stats':'Results at game over';
      return '<span class="scorepending">'+pending+'</span>';
    }
-   return '<span class="scoreline">'+fields.map(([k,label])=>'<span><small>'+label+'</small><strong>'+value(a[k])+'</strong></span>').join('')+'</span>';
+   return '<span class="scoreline">'+shown.map(([k,label])=>'<span><small>'+label+'</small><strong>'+fmt(a[k])+'</strong></span>').join('')+'</span>';
  }
- const people=m.members.map(a=>'<a class="person squadmember" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+icon('next')+line(a)+'</a>').join('');
+ const people=m.members.map(a=>'<a class="person squadmember" href="'+profile(a.name)+'">'+avatar(a.name)+'<span class="grow"><b>'+esc(a.name)+'</b><small>'+(a.name===m.host?'Host':'Player')+'</small></span>'+line(a)+icon('next')+'</a>').join('');
  const anon=m.players-m.members.length;
- const note=m.state==='waiting'?(db.demo?'This is a demo lobby. It cannot be joined.':'Open the in-game server browser to check availability before joining.'):m.ended?'Finished · '+new Date(m.ended).toLocaleString():'In progress · Joining is closed';
- modal(info,db.maps[m.map],art(m.map)+'<div class="line">'+status(m)+'<span>'+m.players+'/'+m.capacity+' players · <span '+(m.ended?'':'data-start="'+m.started+'"')+'>'+time((m.ended?Date.parse(m.ended):now())-Date.parse(m.started))+'</span></span></div>'+
-  '<p>'+note+'</p>'+people+(anon>0?'<p>'+anon+' '+(anon===1?'player':'players')+' without a public profile in this match</p>':'')+'<p class="subcap">'+({demo:'Demo data',reported:'Client reported',confirmed:'Confirmed result'}[m.source])+'</p>');
+ const note=m.state==='waiting'?(db.demo?'This is a demo lobby. It cannot be joined.':'Open the Server Browser in the game to check for a free slot and join.'):m.ended?'Finished '+new Date(m.ended).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'In progress. Joining is closed.';
+ modal(info,db.maps[m.map],art(m.map)+'<div class="line">'+status(m)+(modeName(m.mode)?'<span class="modetag">'+modeName(m.mode)+'</span>':'')+squad(m)+'<span class="dur" '+(m.ended?'':'data-start="'+m.started+'"')+'>'+time((m.ended?Date.parse(m.ended):now())-Date.parse(m.started))+'</span></div>'+
+  '<p>'+note+'</p>'+people+(anon>0?'<p>'+anon+' '+(anon===1?'player':'players')+' without a public profile in this match</p>':'')+(m.source==='demo'?'<p class="subcap">Demo data</p>':''));
 }
 function about(){
  if(!db)return;
- modal(info,'About the data',(db.demo?'<p><strong>Local demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
-  '<p>Only public sessions and opted-in player names appear here. A waiting lobby has open slots. An active match has already started.</p>'+
-  '<p>Sign in to Online and select My account in the Community Hub. Each account has its own history. Transfer codes start with HUB- and last ten minutes. Never enter a game password in the Hub. If you lose a device, use Sign out others from a linked installation. Enable guest sharing to join a host’s history. The host shares live stats. Each guest submits their own result when the game ends.</p>'+
-  '<p>The Hub is separate from the external Online service. Use a unique password there. The Hub stores an alias, sharing choices, access token digests, and reported public co-op activity. Public listing is optional. The public site uses a Cloudflare tunnel. The Hub limits requests using temporary pseudonymous counters.</p>'+
-  '<p>Sessions expire after 45 seconds without an update. A missing session does not count as a finished game.</p>'+
-  '<p>Save progress uses an optional snapshot from a linked device. It is separate from results and never affects rankings.</p><p>Reported totals come from participants. Confirmed records require independent validation. A dash means no value was supplied. Player counts include unlisted squad members.</p>');
+ const part=(title,items)=>'<h3>'+title+'</h3><ul>'+items.map(t=>'<li>'+t+'</li>').join('')+'</ul>';
+ modal(info,'About the data',(db.demo?'<p class="demo"><strong>Demo.</strong> Names, results and sessions are fictional. No live game or community account is connected.</p>':'')+
+  part('What you see',['Public sessions and players who list their profile. Private co-op and LAN games are not shown.','A lobby has open slots. A match in progress has already started.','A session disappears after 45 seconds without an update. A missing session does not count as a finished game.'])+
+  part('Scores',['Scores are sent by the players’ game clients and are not independently verified.','A dash means no value was sent. Player counts include unlisted squad members.','Save progress is an optional snapshot from a linked device. It never affects rankings.'])+
+  part('Your account',['Sign in to Online, then choose My account in the in-game Community Hub. Each account has its own history.','Enable guest sharing to appear in a host’s history. Each guest sends their own result when the game ends.','Transfer codes start with HUB- and last ten minutes. Lost a device? Use Sign out others from a linked installation.'])+
+  part('Privacy',['The Hub never asks for your game password. Use a unique password for the Online service.','The Hub stores an alias, sharing choices, access token digests and reported public co-op activity. Public listing is optional.','The public site uses a Cloudflare tunnel. Requests are limited with temporary pseudonymous counters.']));
 }
 let refreshing=false;
 async function load(){
@@ -331,8 +357,9 @@ async function load(){
  try{
   const fresh=await request('board',{compact:1});
   db=fresh;offset=Date.parse(db.updated)-Date.now();
-  $('#source').classList.toggle('live',!db.demo);
-  $('#source').innerHTML=db.demo?icon('test')+' Demo data':db.local?'Local hub':'Live reports';
+  // Only flag non-production data. The public board needs no badge.
+  $('#source').hidden=!(db.demo||db.local);
+  $('#source').innerHTML=db.demo?icon('test')+' Demo data':'Local hub';
   $('#notice').textContent='';
   if(nowId===serial)await readView();
  }catch{
@@ -389,8 +416,7 @@ document.addEventListener('click',e=>{
    if(target)target.focus({preventScroll:true});
    return;
  }
- if(b.dataset.source)boardType=b.dataset.source;
- else if(b.dataset.mode)gameMode=b.dataset.mode;
+ if(b.dataset.mode)gameMode=b.dataset.mode;
  else if(b.dataset.state)state=b.dataset.state;
  else if(b.dataset.sort)sort=b.dataset.sort;
  else return;

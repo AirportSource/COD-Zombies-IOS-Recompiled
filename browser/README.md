@@ -1,6 +1,8 @@
 # Zombies Recompiled · Community Hub
 
-The [public board](https://codzrecompiled.win) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.8 add opt-in guest results and individual match statistics to the board and host reporting introduced in v0.3.7. The v0.3.6 builds do not report to the Hub. Version 0.3.9 adds account-scoped enrolment and transfers. Upgrade all installations before switching accounts. Earlier clients continue to use one link for every game login.
+The site root [codzrecompiled.win](https://codzrecompiled.win) is the static project home page (`public/index.html`, `home.css`, `home.js`). The Hub app lives at [/hub](https://codzrecompiled.win/hub) (`public/hub.html`, `app.js`, `style.css`). Old links such as `/#player/Name` forward to `/hub#player/Name`. The in-game Android Hub panel opens the home page, one tap from the Hub. Update the release name in `index.html` with each stable release; the download buttons always point to the latest release.
+
+The [public board](https://codzrecompiled.win/hub) shows public lobbies, matches, player profiles, history and map rankings for participating hosts. The game handles matchmaking and gameplay. Windows and Android v0.3.8 add opt-in guest results and individual match statistics to the board and host reporting introduced in v0.3.7. The v0.3.6 builds do not report to the Hub. Version 0.3.9 adds account-scoped enrolment and transfers. Upgrade all installations before switching accounts. Earlier clients continue to use one link for every game login.
 
 ## Preview and tests
 
@@ -12,7 +14,7 @@ npm test
 npm start
 ~~~
 
-Open http://127.0.0.1:4387 for a local, writable board. The Windows shortcut `Start preview.cmd` keeps preview data under `%LOCALAPPDATA%\COD-Zombies-Recompiled\hub-preview` by default. Local databases are independent of the public website. The first page refreshes every 20 seconds while visible. Only an explicit `HUB_MODE=demo` starts the read-only fixtures on port 4388.
+Open http://127.0.0.1:4387 for the home page and http://127.0.0.1:4387/hub for a local, writable board. The Windows shortcut `Start preview.cmd` keeps preview data under `%LOCALAPPDATA%\COD-Zombies-Recompiled\hub-preview` by default. Local databases are independent of the public website. The first page refreshes every 20 seconds while visible. Only an explicit `HUB_MODE=demo` starts the read-only fixtures on port 4388.
 
 For an empty loopback API on port 4387, set `HUB_MODE=local` before starting. Set `HUB_LOCAL_DIR` to a private directory outside the checkout for persistence. The default is temporary. For local API testing only, set `HUB_LOCAL_INVITE=Example` to print a pairing code once on startup. Add `HUB_RELINK=yes` for an existing profile. Clear these variables after use. The game integrations require a trusted HTTPS endpoint.
 
@@ -103,4 +105,4 @@ On each guest account enable **Share my results as a public co-op guest** before
 - The host requests a guest seat via `/api/seat`. The guest submits the code to `/api/participant` and sends its own stats to `/api/result` at game over. The API accepts one result within five minutes of host completion. The client briefly retries if it finishes first. Leaving early or closing the app can leave missing results.
 - Public co-op hosts and players who enable solo reporting on compatible builds appear. Private co-op and LAN games are excluded. The round comes from the current wave and cumulative score, kills and headshots from the local player's scoreboard. Revives use the change in the local lifetime counter during this match. Missing counters appear as dashes. Results are client reported. Assisted reports are excluded when flagged. Clients cannot assign confirmed status. No independent score verifier is configured.
 
-The site uses the project's original generated night illustration, original SVG graphics, and bundled Barlow Condensed and Rubik Dirt fonts. See the licenses in public/art.
+The site uses the project's original generated night illustration, original SVG graphics, and bundled Barlow Condensed and Rubik Dirt fonts. The home page loads Latin WOFF2 subsets of the same fonts. `art/social.jpg` is the link preview, cropped from the same illustration. See the licenses in public/art.

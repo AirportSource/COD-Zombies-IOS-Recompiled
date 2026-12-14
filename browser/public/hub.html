@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Community Hub · Zombies Recompiled</title>
+<meta name="description" content="Public lobbies, live matches, leaderboards and player profiles from Zombies Recompiled.">
+<meta name="theme-color" content="#0e0f11">
+<link rel="icon" href="/art/mark.svg">
+<link rel="preload" href="/art/barlowcondensed-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/art/rubikdirt-caps.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+ <a class="brand" href="/" aria-label="Zombies Recompiled home"><img src="/art/mark.svg" alt="" width="38" height="38"><div>ZOMBIES<small>RECOMPILED</small></div></a>
+ <nav aria-label="Community"><a href="#overview">Overview</a><a href="#matches">Matches</a><a href="#rankings">Leaderboards</a><a href="#players">Players</a></nav>
+ <div class="tools"><button id="search" aria-label="Find a player"></button><button id="source" hidden></button></div>
+</div></header>
+<main><div id="notice" role="status"></div><div id="screen"><div class="wrap loading">Loading the community board…</div></div></main>
+<footer><div class="wrap foot">
+ <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="28" height="28"><div>ZOMBIES<small>RECOMPILED</small></div></a>
+ <div class="footlinks"><a href="/">Project home</a><a href="https://github.com/AirportSource/COD-Zombies-IOS-Recompiled">GitHub</a><button id="about">About the data</button></div>
+ <span class="fine">Unofficial, non-commercial community project.</span>
+</div></footer>
+<dialog id="find" aria-label="Find a player"><div class="modal"></div></dialog>
+<dialog id="info" aria-label="Details"><div class="modal"></div></dialog>
+<noscript>Enable JavaScript to browse the player database.</noscript>
+</body></html>

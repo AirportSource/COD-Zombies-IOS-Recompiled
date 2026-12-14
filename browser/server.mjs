@@ -23,13 +23,16 @@ if(mode==='local'&&process.env.HUB_LOCAL_INVITE){
   console.log('Local device code (10 min): '+code);
 }
 const files=new Map();
-for(const name of ['index.html','app.js','style.css','art/airfield-hub.webp',
-                  'art/BarlowCondensed-SemiBold.ttf','art/RubikDirt-Regular.ttf',
+for(const name of ['index.html','home.css','home.js','hub.html','app.js','style.css','art/airfield-hub.webp',
+                  'art/social.jpg','art/BarlowCondensed-SemiBold.ttf','art/RubikDirt-Regular.ttf',
+                  'art/barlowcondensed-latin.woff2','art/rubikdirt-caps.woff2',
                   'art/barlowcondensed-OFL.txt','art/rubikdirt-OFL.txt','art/mark.svg']){
   files.set('/'+name,await readFile(new URL('public/'+name,import.meta.url)));
 }
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',
- webp:'image/webp',ttf:'font/ttf',svg:'image/svg+xml',txt:'text/plain; charset=utf-8'};
+ webp:'image/webp',jpg:'image/jpeg',ttf:'font/ttf',woff2:'font/woff2',svg:'image/svg+xml',txt:'text/plain; charset=utf-8'};
+// The project home page is at /. The Community Hub app moved from / to /hub.
+const pages=new Map([['/','/index.html'],['/hub','/hub.html'],['/hub/','/hub.html']]);
 // Coalesce simultaneous requests. Only the two unfiltered boards are cached.
 // Never cache personal endpoints or record caller-controlled query strings.
 const boards=new Map();
@@ -103,7 +106,7 @@ const server=http.createServer({requestTimeout:12000,headersTimeout:8000,maxHead
       return json(200,result);
     }
     if(!['GET','HEAD'].includes(req.method))return end(405,types.txt,'Method unavailable');
-    const file=path==='/'?'/index.html':path;
+    const file=pages.get(path)||path;
     if(files.has(file)){
       if(file.startsWith('/art/'))res.setHeader('Cache-Control','public, max-age=3600');
       return end(200,types[file.split('.').at(-1)],files.get(file));
