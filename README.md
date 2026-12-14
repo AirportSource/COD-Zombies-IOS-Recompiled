@@ -2,6 +2,14 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
+## Arsenal preview
+
+**[v0.3.14-arsenal.1 · Windows, Android ARM64 and ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.14-arsenal.1)** adds 28 Black Ops Mystery Box weapons, Mule Kick and online co-op for five maps. [Installation and controls](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/blob/v0.3.14-arsenal.1/tools/arsenal/README.md)
+
+Install this preview manually. The stable updater skips prereleases. Windows uses a separate ZIP with game files. Android installs alongside the stable app, keeps its own saves and still needs your Zombies 1.5.0 IPA. Everyone in the room needs the same edition.
+
+## Stable release
+
 [Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Android-ARM32.apk)
 
 **[v0.3.13](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.13)** adds [One Window](#one-window) for solo and LAN co-op, improves recovery for stuck zombies and keeps mobile controls hidden during Windows gameplay.
@@ -75,7 +83,7 @@ The co-op spectator camera follows your horizontal FOV. Press **F1** to adjust i
 
 ## Notice
 
-This project is independent of Activision and Apple. All trademarks belong to their owners. The downloads contain no game executable, precompiled game translation, maps, music, original game artwork or game license. The launchers and Hub use original ImageGen airfield artwork. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
+This project is independent of Activision and Apple. All trademarks belong to their owners. The stable v0.3.13 downloads contain no game executable, precompiled game translation, maps, music, original game artwork or game license. The separate Arsenal preview bundles game content. The launchers and Hub use original ImageGen airfield artwork. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
 
 Provided as is, without warranties. To the fullest extent permitted by law, contributors disclaim liability for loss or damage arising from use. Mandatory rights remain unaffected.
 
