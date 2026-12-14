@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("COD Zombies Recompiled")]
-[assembly: AssemblyVersion("0.3.13.0")]
+[assembly: AssemblyVersion("0.3.14.0")]
 [assembly: AssemblyProduct("COD Zombies Recompiled")]
 partial class Setup : Form {
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"COD-Zombies-Recompiled");
@@ -26,6 +26,53 @@ partial class Setup : Form {
     // Recover a verified installation without touching earlier player binaries.
     const string NewPlayer="@PLAYER@";
     const string SessionDigest="@SESSION_SHA256@";
+    static readonly string[] MapNames={@MAP_NAMES@};
+    static readonly string[] MapHashes={@MAP_HASHES@};
+    const string ArsenalFolder="@ARSENAL_FOLDER@";
+    static int ReadNumber(BinaryReader input){
+        return System.Net.IPAddress.NetworkToHostOrder(input.ReadInt32());
+    }
+    // Apply only after the existing IPA import and generated session verify.
+    // Original maps remain untouched, including when a write is interrupted.
+    static bool MapsReady(string data,bool install){
+        string cache=Path.Combine(data,ArsenalFolder);
+        if(install)Directory.CreateDirectory(cache);
+        if(!Directory.Exists(cache)||(File.GetAttributes(cache)&FileAttributes.ReparsePoint)!=0)return false;
+        byte[] buffer=new byte[65536];
+        for(int i=0;i<MapNames.Length;i++){
+            string name=MapNames[i],dest=Path.Combine(cache,name);
+            if(Regular(dest)&&Hash(dest)==MapHashes[i])continue;
+            if(!install||(File.Exists(dest)&&!Regular(dest)))return false;
+            string temp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                using(var map=File.OpenRead(Path.Combine(data,name)))
+                using(var patch=new BinaryReader(Resource("patch."+name)))
+                using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    if(ReadNumber(patch)!=0x435a5031)return false;
+                    int left=ReadNumber(patch);
+                    if(left<=0||left>24*1024*1024)return false;
+                    while(left>0){
+                        int op=ReadNumber(patch);
+                        if(op==0||op>left||op< -left)return false;
+                        int count=Math.Abs(op);
+                        if(op>0)map.Position=ReadNumber(patch);
+                        Stream input=op>0?(Stream)map:patch.BaseStream;
+                        left-=count;
+                        while(count>0){
+                            int n=input.Read(buffer,0,Math.Min(count,buffer.Length));
+                            if(n<=0)return false;
+                            output.Write(buffer,0,n);
+                            count-=n;
+                        }
+                    }
+                    if(patch.BaseStream.ReadByte()!=-1)return false;
+                }
+                if(Hash(temp)!=MapHashes[i])return false;
+                if(File.Exists(dest))File.Replace(temp,dest,null);else File.Move(temp,dest);
+            }finally{if(File.Exists(temp))File.Delete(temp);}
+        }
+        return true;
+    }
     static bool Regular(string path){
         return File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0;
     }
@@ -41,6 +88,7 @@ partial class Setup : Form {
                 string file=Path.Combine(folder,Required[i]);
                 if(!Regular(file)||Hash(file)!=Expected[i])return false;
             }
+            if(!MapsReady(data,upgrade))return false;
             int index=Array.IndexOf(Required,NewPlayer);
             if(index<0)return false;
             string dest=Path.Combine(folder,NewPlayer);
@@ -194,7 +242,7 @@ partial class Setup : Form {
             string dll=Path.Combine(scratch,"session.dll");
             if(!Regular(dll)||Hash(dll)!=SessionDigest)throw new InvalidDataException("The generated session failed verification. Installation was stopped.");
             File.WriteAllText(Path.Combine(scratch,"complete.sha256"),SessionDigest);
-            if(!Complete(scratch))throw new IOException("The local installation failed its integrity check.");
+            if(!Complete(scratch,true))throw new IOException("The local installation failed its integrity check.");
             string old=Path.Combine(Root,"previous-"+Guid.NewGuid().ToString("N"));
             if(Directory.Exists(Target))Directory.Move(Target,old);
             try{Directory.Move(scratch,Target);}catch{

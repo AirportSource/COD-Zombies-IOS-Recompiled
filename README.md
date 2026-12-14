@@ -1,22 +1,39 @@
-# Call of Duty: Zombies IOS Recompiled
+# Call of Duty Zombies iOS Recompiled
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-## Arsenal preview
+**[v0.3.14 · Arsenal](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.14)**
 
-**[v0.3.14-arsenal.1 · Windows, Android ARM64 and ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.14-arsenal.1)** adds 28 Black Ops Mystery Box weapons, Mule Kick and online co-op for five maps. [Installation and controls](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/blob/v0.3.14-arsenal.1/tools/arsenal/README.md)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.14/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.14/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.14/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-Install this preview manually. The stable updater skips prereleases. Windows uses a separate ZIP with game files. Android installs alongside the stable app, keeps its own saves and still needs your Zombies 1.5.0 IPA. Everyone in the room needs the same edition.
+**Already playing v0.3.13?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
 
-## Stable release
+**New installation** — Choose your own supported **Zombies iOS 1.5.0 IPA**. The launcher checks its files locally. Windows x64 compiles the game once. Android 8 or later prepares the data on your device. The first map load can take longer. No separate Black Ops IPA or audio pack is needed.
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.13/COD-Zombies-Recompiled-Android-ARM32.apk)
+The earlier Arsenal preview has its own identity and save files. Use the regular Recompiled app for stable updates. Preview saves do not automatically transfer. See the [update guide](packaging/UPDATES.md) for recovery.
 
-**[v0.3.13](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.13)** adds [One Window](#one-window) for solo and LAN co-op, improves recovery for stuck zombies and keeps mobile controls hidden during Windows gameplay.
+The Windows update uses a signed release receipt. The EXE has no Authenticode signature and SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
 
-If an older Windows launcher reports “Update not verified”, close the game and open the new EXE once. Your verified import is reused. On Android, keep the same ARM variant. Upgrading from v0.3.6 or earlier requires a manual download.
+## Play
 
-> **Windows** — The v0.3.13 EXE has no Authenticode signature. SmartScreen may show a warning. Keep Windows security checks enabled. Avoid v0.3.5, which triggered an unresolved Defender detection. See the [Windows checks](packaging/windows/README.md).
+Choose **Nacht der Untoten**, **Verrückt**, **Shi No Numa**, **Der Riese** or **One Window** from the map dropdown. Select **Play Solo** to start.
+
+- All five maps include 28 additional Black Ops weapons in the Mystery Box. Starting equipment and wall buys stay unchanged. One Window keeps its box.
+- Mule Kick costs 4,000 points and gives a third slot alongside the four original perks. Look for its round green emblem.
+- On Windows, F5 opens **Server Browser**, F4 toggles latency and F3 toggles FPS. Use F1 or F2 for settings.
+- On Android, press **Select / View** on a controller or hold the top center of the display for settings.
+
+## Co-op
+
+Use v0.3.14 on every device. Open **Online Profile** and sign in with a separate community account per player. Each player selects the same map.
+
+1. Choose **Manual** or a target of **2**, **3** or **4** players, then **Host Online**.
+2. Guests open **Server Browser** and select the waiting room.
+3. Manual hosts wait for a guest and press Enter or A on Windows, or **Start match** on Android. Automatic rooms start at the selected player count.
+
+For a local network, choose **Host LAN** or **Join LAN**. Guests select **Ready** and the host starts the match.
+
+Online uses community sign-in and matchmaking. Gameplay depends on direct connectivity between players. On Windows, **Host** or **Peer** shows gameplay latency. In online co-op, **Server** measures the community connection. **Last server** marks a reading with no new response for more than 15 seconds. **--** means no usable measurement.
 
 ## Community Hub and updates
 
@@ -36,54 +53,13 @@ The [data audit](docs/community-data) describes the original service. Updated cl
 
 **Solo rankings** — Before playing, open **Community Hub → My account**, enable **Share live solo games and scores with the Hub** on this device and **Show my profile and scores in public leaderboards**, then save. Find completed games under **Leaderboards → Reported → Solo**. Solo games played before enabling reporting cannot be added retroactively.
 
-## One Window
+## Development
 
-Open **Custom Maps → One Window** on Windows or Android. Choose **Play Solo** or play with 2–4 people on the same local network. Use v0.3.13 on every device. For mixed Windows and Android groups, we recommend hosting on Android.
-
-1. One player selects **Host Co-op**.
-2. Each guest selects **Join Co-op**, picks the room and selects **Ready**.
-3. The host selects **Start Match**.
-
-Discovery selects the first compatible open room. Other players on the same network can join while the room is open. If the PC host cannot be reached, try hosting on Android. Keep the Windows firewall enabled.
-
-The challenge uses your local Der Riese files. It leaves the original map and saves unchanged. Custom matches stay off the Hub leaderboards and the public server browser. See the [playtest instructions](tests#custom-maps-on-windows-and-android).
-
-## Game integration
-
-The [source tree](src) contains the Windows and Android integration modules and headers. The Windows packaging scripts require external compiler tools and theme inputs. The original game, generated translations, profiles and signing material are excluded.
-
-The [navigation checks](tests/navigation) cover a temporary path correction for stalled walkers. Both Android builds passed isolated navigation checks. Two public PC and ARM64 test matches ran on the same Wi-Fi network. Full ARM32 co-op verification is pending. See [test instructions](tests) for coverage.
-
-## First launch
-
-Select your own legally obtained **iOS 1.5.0 IPA**. Setup verifies the executable and game archives locally using SHA-256. Only the supported build works.
-
-- **Windows 10 or 11, x64** — Open the new EXE. The installer reuses a verified import or recompiles your game locally. Keep the new EXE and update older shortcuts to point to it. Allow several minutes. Adjust mouse sensitivity in the launcher or press **F2** in game.
-- **Android 8 or later** — Choose **ARM64** for a 64-bit ARM device or **ARM32** for a 32-bit ARM device. Install the APK, select the IPA and tap **Play**. The two apps store their files separately. To keep your profile when updating, use the same APK variant.
-
-Both versions cache the files on your device. Choose the optional shortcut during setup to use the original icon from your IPA.
-
-## Server Browser
-
-On Windows, open **Online Profile** in the launcher to sign in with an existing community account or reconnect a saved account. The launcher checks the game profile at startup and when its files change. **Verified** means the Online service answered a signed-in search. To create an account, or to sign in on Android, use **Extras → Profile** in the game.
-
-The browser checks all four maps in one request every 20 seconds. Choose a waiting room and select **Join**.
-
-- **Windows** — The launcher opens on **Settings**. Press **F1** or **F2** in the menus or in a match to open the same controls. Use **Host / Join** to set up a public, private or LAN room, or **Online Profile** to sign in.
-- **F5** opens **Server Browser** directly and refreshes the list when already open. **Host** opens room setup. **F1** returns to Settings. **Esc** backs out. Solo pauses while browsing and co-op keeps running. Confirm the switch to leave a running match.
-- **Android** — Press and hold the top center of the screen, then select **Co-op Rooms → Server Browser**.
-
-## Windows in-game display
-
-Press **F4** to toggle ping independently of **F3** (FPS). In co-op, **Host** shows the round-trip time to the host. If you host, **Peer** or **Peers** shows one reading per guest. **--** means no recent measurement. Online UDP measurements use the game's own acknowledgments and include the remote game's response time. A VPN only changes this reading if it carries gameplay traffic. TCP connections use Windows socket statistics. **Server** is a separate solo-only service check. Solo gameplay runs locally.
-
-The [latency tests](tests/peer-rtt/Checks.md) cover direct UDP and a USB tunnel. In-game VPN testing remains open.
-
-The co-op spectator camera follows your horizontal FOV. Press **F1** to adjust it.
+The [integration modules](src) and [Arsenal build stages](packaging/arsenal) use external tools and game inputs. The [test instructions](tests) cover launcher updates, networking and gameplay. One Window has its own Hub map ID.
 
 ## Notice
 
-This project is independent of Activision and Apple. All trademarks belong to their owners. The stable v0.3.13 downloads contain no game executable, precompiled game translation, maps, music, original game artwork or game license. The separate Arsenal preview bundles game content. The launchers and Hub use original ImageGen airfield artwork. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
+This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.14 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
 
 Provided as is, without warranties. To the fullest extent permitted by law, contributors disclaim liability for loss or damage arising from use. Mandatory rights remain unaffected.
 

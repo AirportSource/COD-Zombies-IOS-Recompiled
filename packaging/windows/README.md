@@ -1,4 +1,12 @@
-# Windows v0.3.13
+# Windows v0.3.14
+
+The stable installer reuses the verified session and original archives. It derives the five updated archives under `data/arsenal-0.3.14` and verifies each before launching. The earlier files remain available. The launcher retains the existing Windows profile and settings directory and opens Hub and Updates through the installed setup.
+
+- Installer SHA-256 — `400b072ab8d07b7d7aedade95e2d98190000592c74db708d3d2b9b0861560e92`
+- Player SHA-256 — `8d0c41a6416edf91280e1fda84fa1e5fd7b97549311dc4046a86c918719b897f`
+- The v0.3.13 upgrade retained the file hashes of the existing import, session, profile and settings. The player loaded all five maps. The local updater tests checked signature validation, version binding, tamper rejection and cache reuse. Microsoft Defender reported no threats in the build and release directories. The EXE has no Authenticode signature.
+
+## Windows v0.3.13
 
 One Window supports solo and LAN co-op. The renderer hides mobile controls in the tutorial and during gameplay across all three control schemes. F8 no longer shows them. Press Esc to pause.
 

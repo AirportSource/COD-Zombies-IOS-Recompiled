@@ -4,6 +4,8 @@ Starting with v0.3.7, the launchers check the latest stable GitHub Release at st
 
 ## Public downloads
 
+The v0.3.14 Arsenal update goes through the stable channel on all three platforms. Start in your regular v0.3.13 application. The earlier standalone preview has separate storage. Keep it installed if you need its saves. On Android, the version appears under the LAN buttons after installation. On Windows, check the title of the Updates window.
+
 Select **Check Now** to check for a newer release and download it. Select **Install Update** to confirm installation. On Android, install from the start screen and confirm the system prompt.
 
 The Windows launcher and both Android variants use public GitHub downloads. They remove obsolete local update credentials during checks. Game profiles and Community Hub links are independent. If GitHub limits requests, wait before checking again.
@@ -19,6 +21,8 @@ Starting with v0.3.11, the Updates title shows the running version. When the lau
 Reopen the app after the Android installation prompt closes. Check the version printed below **Game setup**. A download marked **Ready to install** still requires installation.
 
 ## Publisher checklist
+
+For v0.3.14 and later, prepare the [Arsenal build inputs](arsenal/README.md) before building the two packages. The oldest supported updaters limit each Android download to 64 MiB and the Windows download to 256 MiB.
 
 1. Set matching version numbers for the Windows setup, player and both Android builds. Increment the Android version code and keep the existing package IDs and signing key. Use fresh build directories. The scripts need external project inputs, compilers and signing material.
 2. On the Windows build account, set `CODZ_SIGN_THUMBPRINT` to the thumbprint of the trusted code-signing certificate in the current user's personal store. Run `python packaging/windows/build.py <external-inputs> <empty-build> --require-signing`. This signs, timestamps and verifies both player and installer. Versions 0.3.7 through 0.3.11 and 0.3.13 lack Authenticode signatures. The update receipt below still verifies the exact EXE and version. [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can still warn about a new file.

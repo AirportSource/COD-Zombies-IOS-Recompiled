@@ -11,7 +11,7 @@ TOOLS = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
 CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-VERSION = '0.3.13'
+VERSION = '0.3.14'
 PLAYER = 'Player-' + VERSION + '-airfield.exe'
 SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
 SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
@@ -95,20 +95,25 @@ def build():
     OUT.mkdir(parents=True,exist_ok=True)
     theme=TOOLS/'theme'
     out('session_config.h',f'#define CODZ_SESSION_SHA256 "{SESSION}"\n#define CODZ_SESSION_SIZE 25572864u\n')
-    host=(SRC/'host.c').read_text(encoding='utf-8')
-    profile=(SRC/'profile.inc').read_text(encoding='utf-8').replace('CODZombies-PC','COD-Zombies-Recompiled')
-    graphics=(SRC/'graphics.inc').read_text(encoding='utf-8').replace('COD Zombies | Windows x64','COD Zombies Recompiled | Windows x64')
-    graphics=graphics.replace('RegisterClassA(&wc);', 'wc.hIcon=(HICON)LoadImageW(NULL,L"game.ico",IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE); RegisterClassA(&wc);')
-    host=host.replace('#include "profile.inc"',profile).replace('#include "graphics.inc"',graphics)
-    out('host.c',host)
+    sys.path.insert(0,str(HERE.parent/'arsenal'))
+    from windows_release import host,lab,bank
+    from delta import FILES
+    cache='arsenal-'+VERSION
+    patches=Path(os.environ['CODZ_DELTA'])
+    manifest=json.loads((patches/'manifest.json').read_text())
+    for name in FILES:
+        if sha(patches/(name+'.czp'))!=manifest[name][2]:
+            raise ValueError('Modified map patch '+name)
+    player=host(cache).replace('RegisterClassA(&wc);', 'wc.hIcon=(HICON)LoadImageW(NULL,L"game.ico",IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE); RegisterClassA(&wc);')
+    out('host.c',player)
     run(sys.executable,'-B','title_cache.py',cwd=theme)
     art=HERE.parent/'art/airfield.png'
     out('night.rc',f'701 RCDATA "{art.as_posix()}"\n702 RCDATA "title-alpha.bin"\n703 RCDATA "barlowcondensed/BarlowCondensed-SemiBold.ttf"\n')
     run(LLVM/'llvm-rc.exe','/fo',OUT/'night.res',OUT/'night.rc',cwd=theme)
     run(LLVM/'clang.exe','-std=c++17','-DNDEBUG','-O2','-c',SRC/'pvrtc.cpp','-o','pvrtc.obj')
     run(LLVM/'clang.exe','-std=c17','-fms-extensions','-D_CRT_SECURE_NO_WARNINGS','-fno-strict-aliasing',
-        '-I',OUT,'-I',SRC,'-O2','-Wl,/subsystem:windows,/entry:mainCRTStartup',
-        'host.c',SRC/'main.c',SRC/'third_party/lzma/LzmaDec.c','pvrtc.obj','night.res','-o',PLAYER)
+        '-I',OUT,'-I',lab,'-I',bank,'-I',SRC,'-O2','-Wl,/subsystem:windows,/entry:mainCRTStartup',
+        'host.c',lab/'engine.c',SRC/'third_party/lzma/LzmaDec.c','pvrtc.obj','night.res',bank/'audio.res','-o',PLAYER)
     sign(PLAYER)
     flags=webview()
     notices()
@@ -120,6 +125,10 @@ def build():
                 digest='749e8eb760419ae64c01f8d709d94f96e1b844c3e98cb963c49a7c91fca6cf6d'
             checks['data\\'+name]=digest
     template=(HERE/'Setup.cs').read_text(encoding='utf-8')
+    for name in FILES:
+        if checks['data\\'+name]!=manifest[name][0]:raise ValueError('Unexpected base '+name)
+    template=template.replace('@ARSENAL_FOLDER@',cache).replace('@MAP_NAMES@',json.dumps(FILES)[1:-1])
+    template=template.replace('@MAP_HASHES@',json.dumps([manifest[n][1] for n in FILES])[1:-1])
     out('Installer.cs',template.replace('@PLAYER@',PLAYER).replace('@REQUIRED@',json.dumps(list(checks))[1:-1])
         .replace('@EXPECTED@',json.dumps(list(checks.values()))[1:-1]).replace('@SESSION_SHA256@',SESSION))
     out('Community.cs',(HERE/'Community.cs').read_text(encoding='utf-8').replace('@LOADER_SHA256@',sha(OUT/'WebView2Loader.dll')))
@@ -128,8 +137,10 @@ def build():
         '/resource:'+str(theme/'rubikdirt/RubikDirt-Regular.ttf')+',titlefont',
         '/resource:'+str(theme/'barlowcondensed/BarlowCondensed-SemiBold.ttf')+',bodyfont',
         '/resource:'+str(TOOLS/'Tools.zip')+',tools','/resource:Notices.zip,notices',
+        *['/resource:'+str(patches/(name+'.czp'))+',patch.'+name for name in FILES],
         '/resource:'+PLAYER+',player','/out:'+SETUP,'Installer.cs','Community.cs',HERE/'Updates.cs')
     sign(SETUP)
+    if (OUT/SETUP).stat().st_size>256*1024*1024:raise ValueError('Exceeds stable updater limit')
     hashes={SETUP:sha(OUT/SETUP),PLAYER:sha(OUT/PLAYER),'session.dll':SESSION}
     out('hashes.json',json.dumps(hashes,indent=2))
     print(hashes)
