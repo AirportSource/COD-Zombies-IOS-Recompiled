@@ -6,8 +6,8 @@ repo=Path(__file__).resolve().parents[2]
 root=Path(sys.argv[1]).resolve()
 build=Path(sys.argv[2]).resolve()
 out=Path(sys.argv[3]).resolve()
-version='0.3.14'
-code=13
+version='0.3.15'
+code=14
 if build.exists() and any(build.iterdir()):raise RuntimeError('Use an empty build folder')
 if not os.environ.get('ZED_LOCAL_PASS'):raise RuntimeError('Existing signing key required')
 key=Path.home()/'.android/codzrecompiled/codzrecompiled.p12'
@@ -78,7 +78,8 @@ def package(bits):
     prefix='org.codex.codz.nativearm32.'
     activity=app.find('activity')
     activity.set(attr+'name',prefix+'SetupActivity')
-    app.append(ET.Element('activity',{**activity.attrib,attr+'name':prefix+'NativeGameActivity',attr+'exported':'false'}))
+    # NativeGameActivity tears down its process on exit. Keep setup alive.
+    app.append(ET.Element('activity',{**activity.attrib,attr+'name':prefix+'NativeGameActivity',attr+'process':':base',attr+'exported':'false'}))
     app.append(ET.Element('activity',{**activity.attrib,attr+'name':prefix+'ChallengeActivity',attr+'process':':challenge',attr+'exported':'false'}))
     app.append(ET.Element('receiver',{attr+'name':prefix+'ReleaseUpdates',attr+'exported':'false'}))
     manifest.write(work/'AndroidManifest.xml',encoding='unicode')
@@ -123,6 +124,9 @@ def package(bits):
             dest.write(f,'assets/notices/source/'+f.name)
         for f in [src/'hub_jni.h',src/'sprint_release.h',src.parent/'hub/events.h']:dest.write(f,'assets/notices/source/'+f.name)
         dest.write(src.parent/'coop/one_window.h','assets/notices/source/coop/one_window.h')
+        dest.write(src.parent/'coop/aim_motion.h','assets/notices/source/coop/aim_motion.h')
+        dest.write(src/'aim_input.inc','assets/notices/source/android/aim_input.inc')
+        if is64:dest.write(arm/'import64/aim_bridge.inc','assets/notices/source/android/arm64/import64/aim_bridge.inc')
         dest.write(src/'challenge_decoder.h','assets/notices/source/android/challenge_decoder.h')
         dest.write(src/'challenge_flow.inc','assets/notices/source/android/challenge_flow.inc')
         dest.write(src.parent/'coop/challenge_lan.h','assets/notices/source/coop/challenge_lan.h')

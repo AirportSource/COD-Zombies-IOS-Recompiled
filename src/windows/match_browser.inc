@@ -126,6 +126,11 @@ static void finish_auxiliary_window(void){
         release_room_task(task);
         if(status==ACCOUNT_SAVED){
             account_status=ACCOUNT_SAVED;
+#ifdef ACCOUNT_RECHECK
+        }else if(status==ACCOUNT_RECHECK){
+            MessageBoxW(wnd,L"Registration could not be verified. Try signing in with the new name.",
+                        L"Online Profile",MB_OK|MB_ICONINFORMATION);
+#endif
         }else if(status==ACCOUNT_DENIED||status==ACCOUNT_CONFLICT||status==ACCOUNT_OFFLINE){
             account_status=status;
             MessageBoxW(wnd,status==ACCOUNT_CONFLICT?L"Profile changed while signing in. Please retry.":

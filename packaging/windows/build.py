@@ -11,7 +11,7 @@ TOOLS = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
 CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-VERSION = '0.3.14'
+VERSION = '0.3.15'
 PLAYER = 'Player-' + VERSION + '-airfield.exe'
 SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
 SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
@@ -85,6 +85,7 @@ CPython 3.12.10, Capstone 5.0.6 and LLVM 23.1.4 are bundled for offline compilat
         archive.write(SRC.parent/'coop/challenge_lan.h','source/coop/challenge_lan.h')
         archive.write(SRC.parent/'coop/one_window.h','source/coop/one_window.h')
         archive.write(SRC.parent/'coop/interpolation.h','source/coop/interpolation.h')
+        archive.write(SRC.parent/'coop/aim_motion.h','source/coop/aim_motion.h')
         for name in ['LICENSE.txt','NOTICE.txt']:archive.write(OUT/('WebView2-'+name),'webview2/'+name)
 
 def build():
@@ -96,7 +97,7 @@ def build():
     theme=TOOLS/'theme'
     out('session_config.h',f'#define CODZ_SESSION_SHA256 "{SESSION}"\n#define CODZ_SESSION_SIZE 25572864u\n')
     sys.path.insert(0,str(HERE.parent/'arsenal'))
-    from windows_release import host,lab,bank
+    from windows_release import host,engine,lab,bank
     from delta import FILES
     cache='arsenal-'+VERSION
     patches=Path(os.environ['CODZ_DELTA'])
@@ -106,6 +107,7 @@ def build():
             raise ValueError('Modified map patch '+name)
     player=host(cache).replace('RegisterClassA(&wc);', 'wc.hIcon=(HICON)LoadImageW(NULL,L"game.ico",IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE); RegisterClassA(&wc);')
     out('host.c',player)
+    out('engine.c',engine())
     run(sys.executable,'-B','title_cache.py',cwd=theme)
     art=HERE.parent/'art/airfield.png'
     out('night.rc',f'701 RCDATA "{art.as_posix()}"\n702 RCDATA "title-alpha.bin"\n703 RCDATA "barlowcondensed/BarlowCondensed-SemiBold.ttf"\n')
@@ -113,7 +115,7 @@ def build():
     run(LLVM/'clang.exe','-std=c++17','-DNDEBUG','-O2','-c',SRC/'pvrtc.cpp','-o','pvrtc.obj')
     run(LLVM/'clang.exe','-std=c17','-fms-extensions','-D_CRT_SECURE_NO_WARNINGS','-fno-strict-aliasing',
         '-I',OUT,'-I',lab,'-I',bank,'-I',SRC,'-O2','-Wl,/subsystem:windows,/entry:mainCRTStartup',
-        'host.c',lab/'engine.c',SRC/'third_party/lzma/LzmaDec.c','pvrtc.obj','night.res',bank/'audio.res','-o',PLAYER)
+        'host.c','engine.c',SRC/'third_party/lzma/LzmaDec.c','pvrtc.obj','night.res',bank/'audio.res','-o',PLAYER)
     sign(PLAYER)
     flags=webview()
     notices()
