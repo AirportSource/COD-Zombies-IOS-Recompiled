@@ -35,6 +35,13 @@ for sub in ['third_party','import64']:
     shutil.copytree(origin/sub,arm/sub,ignore=shutil.ignore_patterns('__pycache__','*.apk','*.zip'))
 for sub in ['hub','coop','android']:
     shutil.copytree(repo/'src'/sub,build/'src'/sub,dirs_exist_ok=True)
+with (a/'native/network.c').open('a',encoding='utf-8') as socket_source:
+    socket_source.write('''
+#define CODZ_RTT_COUNT S3E_SOCKET_SLOT_COUNT
+#define CODZ_RTT_LIVE(i) (g_socket_slots[i].in_use&&!g_socket_slots[i].connect_pending&&g_socket_slots[i].type!=S3E_SOCKET_UDP&&!g_socket_slots[i].room_listener&&g_socket_slots[i].rx&&g_socket_slots[i].tx)
+#define CODZ_RTT_FD(i) g_socket_slots[i].fd
+#include "../../service_rtt.h"
+''')
 sys.path.insert(0,str(a/'tools'))
 import build as arm32
 def run(*args):sp.run(list(map(str,args)),cwd=work,check=True)

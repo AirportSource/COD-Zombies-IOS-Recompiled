@@ -10,7 +10,7 @@ CREATE UNIQUE INDEX player_display_name ON hub.player (lower(name));
 CREATE TABLE hub.match (
   id uuid PRIMARY KEY,
   host_id uuid REFERENCES hub.player ON DELETE SET NULL,
-  map smallint NOT NULL CHECK (map BETWEEN 0 AND 3),
+  map smallint NOT NULL CHECK (map BETWEEN 0 AND 4),
   state text NOT NULL CHECK (state IN ('waiting','playing','finished','abandoned')),
   visibility text NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','public')),
   mode text NOT NULL CHECK (mode IN ('solo','coop')),

@@ -95,6 +95,7 @@ public class NativeGameActivity extends Activity implements SurfaceHolder.Callba
             if(challenge<1||challenge>3)challenge=1;
         }else hubReporter=new HubReporter(this);
         prefs=challenge==0?getPreferences(MODE_PRIVATE):getSharedPreferences("org.codex.codz.nativearm32.NativeGameActivity",MODE_PRIVATE);showFps=prefs.getBoolean("show_fps",true);
+        showService=prefs.getBoolean("show_service_ping",true);
         ads=prefs.getInt("ads_percent",100);noAssist=prefs.getBoolean("no_assist",false);
         saveOptics();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -205,9 +206,19 @@ public class NativeGameActivity extends Activity implements SurfaceHolder.Callba
         }
         return Math.round(best);
     }
+    private boolean showService=true;
+    private int serviceMs=-2;
+    private String meterText(String left){
+        if(!showService||serviceMs==-2)return left;
+        int ms=serviceMs&0x0fffffff;
+        String label=serviceMs>=0x10000000?"Last server ":"Server ";
+        String right=serviceMs<0?"Server --":label+(ms==0?"<1":Integer.toString(ms))+" ms";
+        return left.isEmpty()?right:left+" · "+right;
+    }
     private void restoreStatus(){
         status.setText(showFps?(requestedFps>0?"Target "+requestedFps+" FPS":"Unlimited FPS"):"");
-        status.setBackgroundColor(showFps?0x99000000:Color.TRANSPARENT);
+        status.setText(meterText(status.getText().toString()));
+        status.setBackgroundColor(status.length()>0?0x99000000:Color.TRANSPARENT);
         status.setContentDescription("Press and hold for game settings");
     }
     private void setRate(int rate){
@@ -292,6 +303,7 @@ public class NativeGameActivity extends Activity implements SurfaceHolder.Callba
             screen.setText("Display up to "+max+" Hz"+(requestedFps>max?"  ·  "+requestedFps+" FPS requested, display limited to "+max+" Hz.":"  ·  Android controls the refresh rate"));
         };applyCap.change(chosen);changed(rates,applyCap);
         toggle(video,"Show FPS",showFps,v->{showFps=v==1;prefs.edit().putBoolean("show_fps",showFps).apply();restoreStatus();});
+        toggle(video,"Community server ping",showService,v->{showService=v==1;prefs.edit().putBoolean("show_service_ping",showService).apply();restoreStatus();});
         hint(video,"Even with the counter hidden, press and hold the top center of the screen to reopen settings.");
         slider(video,"Horizontal Field of View",51,requestedFov==0?0:requestedFov-69,i->i==0?"Original":(69+i)+"°",i->setFov(i==0?0:i+69));
         slider(video,"ADS FOV Scale",50,ads-100,i->String.format(Locale.ROOT,"%.2f×",1+i/100.0),i->{ads=100+i;saveOptics();});
@@ -497,6 +509,11 @@ public class NativeGameActivity extends Activity implements SurfaceHolder.Callba
             if(challenge!=0&&(kind==31||kind==3)){
                 leaveChallenge(kind==3?text:"");return;
             }
+            if(kind==39){
+                serviceMs=flags;
+                if(!showFps||serviceMs==-2)restoreStatus();
+                return;
+            }
             if(kind==22){
                 if((flags&1)==0)soloUnlocked=false;
                 soloGod=(flags&2)!=0;return;
@@ -597,7 +614,7 @@ public class NativeGameActivity extends Activity implements SurfaceHolder.Callba
         return answer.get();
     }
     public void onPresent(int frame,float fps){
-        if(frame==1 || fps>0)runOnUiThread(()->{if(showFps&&android.os.SystemClock.elapsedRealtime()>=ignoreBefore)status.setText(fps>0?String.format(Locale.ROOT,"%.1f FPS · FOV %s",fps,requestedFov==0?"original":requestedFov+"°"):"Starting game…");});
+        if(frame==1 || fps>0)runOnUiThread(()->{if(showFps&&android.os.SystemClock.elapsedRealtime()>=ignoreBefore)status.setText(meterText(fps>0?String.format(Locale.ROOT,"%.1f FPS · FOV %s",fps,requestedFov==0?"original":requestedFov+"°"):"Starting game…"));});
     }
     private void setFov(int degrees){
         requestedFov=degrees==0?0:Math.max(70,Math.min(120,degrees));nativeFov(requestedFov);

@@ -36,8 +36,21 @@ static int service_calls;
 static HANDLE no_worker(LPSECURITY_ATTRIBUTES a,SIZE_T b,LPTHREAD_START_ROUTINE c,LPVOID d,DWORD e,LPDWORD f){
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;service_calls++;return NULL;
 }
+/* Keep the real loopback socket for SIO_TCP_INFO. Substitute only its
+ * observed address to test the community endpoint without contacting it. */
+static SOCKET service_socket=INVALID_SOCKET;
+static int observed_peer(SOCKET fd,struct sockaddr *addr,int *length){
+    int status=getpeername(fd,addr,length);
+    if(!status&&fd==service_socket&&addr->sa_family==AF_INET){
+        struct sockaddr_in *v=(struct sockaddr_in*)addr;
+        v->sin_addr.s_addr=htonl(0xc30707c8u);v->sin_port=htons(3074);
+    }
+    return status;
+}
+#define getpeername observed_peer
 #define CreateThread no_worker
 #include "ping.inc"
+#undef getpeername
 #undef CreateThread
 static u32 player(int i){return BASE+0x1000*i;}
 static u32 link_of(int i){return player(i)+0x200;}
@@ -228,6 +241,15 @@ static void tcp_local(void){
     sockets[1].rx++;ping_text();CHECK(rtt_peers[0].ms>=0);
     sockets[1].serial++;expect(L"Host --");
     sockets[1].online_service=1;sockets[1].tx++;sockets[1].rx++;expect(L"Host --");
+    service_socket=client;sockets[1].serial++;tick+=.3;
+    label=ping_text();
+    CHECK(wcsstr(label,L"Host --   |   Server ")&&wcsstr(label,L" ms"));
+    tick+=16;CHECK(wcsstr(ping_text(),L"Host --   |   Last server ")!=NULL);
+    sockets[2]=sockets[1];sockets[2].serial++;tick+=.3;
+    CHECK(wcsstr(ping_text(),L"Host --   |   Server ")!=NULL);
+    sockets[2].serial=0;tick+=.3;CHECK(wcsstr(ping_text(),L"Last server ")!=NULL);
+    sockets[1].rx++;tick+=.3;CHECK(wcsstr(ping_text(),L"Host --   |   Server ")!=NULL);
+    service_socket=INVALID_SOCKET;sockets[1].serial++;expect(L"Host --");
     closesocket(client);closesocket(peer);closesocket(server);
     puts("PASS TCP disconnect, socket reuse, matchmaking exclusion");
 }

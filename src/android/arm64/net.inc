@@ -12,6 +12,10 @@ typedef struct {
     NetCallback connect,read,write,accept;
 } NetSlot;
 static NetSlot sockets[32];
+#define CODZ_RTT_COUNT 32
+#define CODZ_RTT_LIVE(i) (sockets[i].serial&&!sockets[i].connecting&&!sockets[i].udp&&!sockets[i].room_listener&&sockets[i].rx&&sockets[i].tx)
+#define CODZ_RTT_FD(i) sockets[i].s
+#include "../service_rtt.h"
 static u32 generation,net_error;
 static NetCallback dns;
 static u32 dns_dest,dns_ip;

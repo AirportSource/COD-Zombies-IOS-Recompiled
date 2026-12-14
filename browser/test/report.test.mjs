@@ -20,10 +20,16 @@ export async function lifecycle(owner,reader,writer){
     state:'waiting',players:1,round:0,assisted:false,visibility:'public'};
  const report=(patch={},t=token)=>call('report',{...start,...patch},t);
  await assert.rejects(report({},'x'.repeat(43)),{status:401});
- for(const patch of [{players:5},{map:4},{source:'confirmed'},{state:'finished',round:2,seq:1,stats:{name:'someone'}},
+ for(const patch of [{players:5},{map:5},{source:'confirmed'},{state:'finished',round:2,seq:1,stats:{name:'someone'}},
        {visibility:'private'},{ip:'localhost'},{password:'forbidden'},{seq:0}]){
    await assert.rejects(report(patch),{status:400});
  }
+ // A challenge on the Der Riese engine must not enter the Der Riese board.
+ const ow=randomUUID();
+ const one=await report({session:ow,map:4,capacity:2});
+ assert.equal((await livePage(reader,'postgres',{map:4})).items[0].id,one.id);
+ assert.equal((await livePage(reader,'postgres',{map:3})).items.length,0);
+ await report({session:ow,map:4,capacity:2,seq:2,state:'abandoned',round:null});
  // A full waiting room is hidden until a seat becomes available again.
  const full=randomUUID();
  const room=await report({session:full,players:4});

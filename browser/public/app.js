@@ -32,11 +32,12 @@ const scenes=[
   '<path d="M0 25l11-7 9 4 4-5 4 4 5-2 6 5v-9l11-1 5 3 9-4v8h10v32H0zM53 15V4h3v11"/><path fill="#b9ac84" d="M8 32h6v7H8zm13-6h6v7h-6zm25-5h4v9h-4zm10 1h4v8h-4zm9 7h5v6h-5z"/><path d="M27 50V37q5-10 10 0v13z" fill="#06080e"/><path stroke-width="2" d="M80 53l-4-38 2-15m0 16 8-12m-9 20L65 3M5 53l5-44M8 21L3 9"/>',
   '<path d="M0 10l11 6v5l14 3V10l16-3 1-5 2 5h8l6 10v12h17V19l12-4v39H0z"/><path stroke-width="2" d="M14 52l-2-32 8-18M13 24L3 6m14 4 9-5M69 51l-1-24 9-24M68 28L57 15"/><path fill="#e1c59a" d="M30 16h4v7h-4zm10 0h4v7h-4zm10 0h4v7h-4zM30 28h4v6h-4zm20 0h4v6h-4zm-11 8v-6q3-6 6 0v6z"/>',
   '<path d="M0 13l9-10 8 6 10-9H0M46 0l11 5 4 6 12 1 12 9V0M8 0l7 49h5L14 0M65 0l3 47h4L70 0M0 33l20 9 23 3 42-9v17H0M21 32l18-11 14 3 11 8H23l7-1v9h4v-8h14v8h5v-8z"/><path stroke-width="1.5" d="M14 23l8-16 17-7M69 25L50 9M6 6l-1 11m21-15-1 15m30-13 3 11M29 36h26m-16-3v8"/><path d="M10 45l52-1-23 3 9 2-25 1 10-2z" fill="#8faaa0"/>',
-  '<path d="M0 20h15V8h4v16h8v26H0M43 40V20l16-5 5 4v-9h14v8h7v36H43M59 18l2-16h3l2 17m7-5V3h3v11M20 43l24-5 20 4v9H20z"/><path stroke-width="1.5" d="M31 37L38 8l6 30M29 15h15M26 10h22M8 3Q13 17 30 14M47 13Q56 19 74 7M33 31l9-8h-8l7 8"/><path fill="#ffd7a6" d="M10 26h3v6h-3zm9 1h3v4h-3zm31-3h4v6h-4zm7 0h4v6h-4zm12-7h4v4h-4z"/>'
+  '<path d="M0 20h15V8h4v16h8v26H0M43 40V20l16-5 5 4v-9h14v8h7v36H43M59 18l2-16h3l2 17m7-5V3h3v11M20 43l24-5 20 4v9H20z"/><path stroke-width="1.5" d="M31 37L38 8l6 30M29 15h15M26 10h22M8 3Q13 17 30 14M47 13Q56 19 74 7M33 31l9-8h-8l7 8"/><path fill="#ffd7a6" d="M10 26h3v6h-3zm9 1h3v4h-3zm31-3h4v6h-4zm7 0h4v6h-4zm12-7h4v4h-4z"/>',
+  '<path d="M0 10h84v43H0z"/><path fill="#f2bc78" d="M29 15h26v27H29z"/><path stroke-width="4" d="M26 18l32 8M27 33l30-6M26 30l32 10"/><path stroke="#464742" d="M0 18h25M0 26h25M60 18h24M60 26h24M1 34h24M60 34h24"/>'
 ];
 function art(i){
-  const c=['#a99a78','#a77860','#759a8b','#8994af'][i];
-  return '<span class="thumb"><svg aria-hidden="true" viewBox="0 0 84 52" preserveAspectRatio="xMidYMid slice"><rect width="84" height="52" fill="'+c+'"/><circle cx="'+[66,61,34,25][i]+'" cy="15" r="11" fill="#fff2d6" opacity=".62"/><path d="M0 14l32 4 10-4 16 4 28 1v6L0 22zM0 28l26-3 56 6v3z" fill="#fff" opacity=".14"/><g fill="#202327" stroke="#202327" stroke-width=".45">'+scenes[i]+'</g><path fill="#0a0b0e" opacity=".8" d="M0 37l27 7 15 1 42-9v16H0z"/><path d="M0 32l42 6 39-4-25 6L0 39z" fill="#fff" opacity=".15"/></svg></span>';
+  const c=['#a99a78','#a77860','#759a8b','#8994af','#c39872'][i];
+  return '<span class="thumb"><svg aria-hidden="true" viewBox="0 0 84 52" preserveAspectRatio="xMidYMid slice"><rect width="84" height="52" fill="'+c+'"/><circle cx="'+[66,61,34,25,61][i]+'" cy="15" r="11" fill="#fff2d6" opacity=".62"/><path d="M0 14l32 4 10-4 16 4 28 1v6L0 22zM0 28l26-3 56 6v3z" fill="#fff" opacity=".14"/><g fill="#202327" stroke="#202327" stroke-width=".45">'+scenes[i]+'</g><path fill="#0a0b0e" opacity=".8" d="M0 37l27 7 15 1 42-9v16H0z"/><path d="M0 32l42 6 39-4-25 6L0 39z" fill="#fff" opacity=".15"/></svg></span>';
 }
 const metric=(i,value,text)=>'<div class="metric">'+icon(i)+'<div><strong>'+value+'</strong><span>'+text+'</span></div></div>';
 const status=m=>'<span class="state '+m.state+'">'+(m.state==='waiting'?'Waiting':m.round?'Round '+m.round:m.ended?'Finished':'Playing')+'</span>';
@@ -134,7 +135,7 @@ function awardPanel(a){
  const title='<div class="section-title"><h2>'+icon('trophy')+'Achievements</h2><span class="tag">All modes</span></div>';
  if(!a)return '<section class="awards">'+title+'<div class="panel noawards">No achievements shared yet. To share yours, open Community Hub → My account in the game.</div></section>';
  const all=a.entries,done=all.filter(x=>x.seen),total=all.length,earned=done.length;
- const categories=[...db.maps,'General'];
+ const categories=[...db.maps.slice(0,4),'General'];
  const points=list=>fmt(list.reduce((sum,item)=>sum+item.points,0));
  const percent=+(earned*100/total).toFixed(1);
  const date=day=>new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});

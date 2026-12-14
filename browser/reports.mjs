@@ -158,7 +158,7 @@ export async function sweep(db){
 async function report(tx,dev,b){
   fields(b,['session','seq','map','mode','capacity','players','state','round','stats','assisted','visibility']);
   requireThat(typeof b.session==='string'&&uuid.test(b.session)&&integer(b.seq,1,2147483647));
-  requireThat(integer(b.map,0,3)&&['solo','coop'].includes(b.mode)&&integer(b.capacity,1,4)&&integer(b.players,1,b.capacity));
+  requireThat(integer(b.map,0,4)&&['solo','coop'].includes(b.mode)&&integer(b.capacity,1,4)&&integer(b.players,1,b.capacity));
   requireThat((b.mode==='solo')===(b.capacity===1)&&b.visibility==='public'&&typeof b.assisted==='boolean');
   requireThat(['waiting','playing','finished','abandoned'].includes(b.state));
   const waiting=b.state==='waiting',terminal=['finished','abandoned'].includes(b.state);

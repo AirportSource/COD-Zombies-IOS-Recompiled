@@ -2,7 +2,7 @@ import {directoryPage,livePage} from './directory.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 
-export const maps = ['Nacht der Untoten','Verrückt','Shi No Numa','Der Riese'];
+export const maps = ['Nacht der Untoten','Verrückt','Shi No Numa','Der Riese','One Window'];
 
 export async function connect(mode, role='read', env=process.env) {
   if (mode==='demo'||mode==='local') {

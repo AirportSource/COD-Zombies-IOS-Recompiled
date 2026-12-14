@@ -131,7 +131,7 @@ static void rtt_udp(RttPeer *m,double now){
     m->ms=ms;m->updated=end;
 }
 
-/* Solo service indicator only. */
+/* Active echo is restricted to solo. Co-op reads the existing TCP channel. */
 typedef struct {
     HANDLE thread;
     u32 address;
@@ -185,6 +185,33 @@ static void ping_label(wchar_t *out,int cap,int ms){
     else if(!ms)lstrcpynW(out,L"<1",cap);
     else swprintf(out,cap,L"%d",ms);
 }
+/* Matchmaking RTT is independent from host/peer latency. Never use a
+ * gameplay socket or send extra traffic. Login and lobby can both be open.
+ * Prefer the one with the most recent response, and flag idle samples. */
+static int service_rtt(double now,int *ms,int *idle){
+    typedef struct {u32 generation,rx;int value,valid;double received,next;} ServiceSample;
+    static ServiceSample samples[32];
+    ServiceSample *best=NULL;
+    for(int i=0;i<32;i++){
+        NetSlot *s=sockets+i;ServiceSample *p=samples+i;
+        if(!s->serial||!s->online_service||s->udp||s->room_listener||
+           s->connecting||!s->rx||!s->tx){p->generation=0;continue;}
+        if(p->generation!=s->serial){
+            *p=(ServiceSample){.generation=s->serial,.value=-1};
+            struct sockaddr_in peer={0};int size=sizeof peer;
+            if(getpeername(s->s,(struct sockaddr*)&peer,&size)!=0){p->generation=0;continue;}
+            p->valid=size==sizeof peer&&peer.sin_family==AF_INET&&
+                     ntohs(peer.sin_port)==3074&&ntohl(peer.sin_addr.s_addr)==ONLINE_SERVICE_V4;
+        }
+        if(!p->valid)continue;
+        if(p->rx!=s->rx){p->received=now;p->rx=s->rx;}
+        if(now>=p->next){p->next=now+1;p->value=tcp_sample(s->s);}
+        if(!best||best->value<0||(p->value>=0&&p->received>best->received))best=p;
+    }
+    if(!best)return 0;
+    *ms=best->value;*idle=best->value>=0&&now-best->received>15;
+    return 1;
+}
 /* S3E TCP sockets carry the guest handle at +0x444. Only query the
  * remote player's connection, never an arbitrary open TCP socket. */
 static void rtt_tcp(RttPeer *m,double now){
@@ -226,6 +253,12 @@ static const wchar_t *ping_readout(void){
         if(rtt_count<=1&&labels[0][0]==L'-')swprintf(line,80,L"%ls --",role);
         else swprintf(line,80,L"%ls %ls%ls%ls%ls%ls ms",role,labels[0],
                       rtt_count>=2?L"/":L"",labels[1],rtt_count>=3?L"/":L"",labels[2]);
+        int service,idle;
+        if(service_rtt(now,&service,&idle)){
+            wchar_t label[16];ping_label(label,16,service);
+            size_t used=wcslen(line);
+            swprintf(line+used,80-used,L"   |   %ls %ls%ls",idle?L"Last server":L"Server",label,service<0?L"":L" ms");
+        }
     }else if(now>=next_solo){
         next_solo=now+.35;
         int ms=echo_sample(htonl(ONLINE_SERVICE_V4),GetTickCount64());

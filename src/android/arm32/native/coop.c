@@ -305,7 +305,9 @@ static void play_room(unsigned frame,uint64_t now){
     fprintf(stderr,"ROOM step=%d\n",room.stage);
 }
 #include "../../challenge_flow.inc"
+#include "../../service_status.h"
 void codz_coop_frame(int active,int input){
+    report_service_rtt(active,room_time());
     static unsigned frame;
     ++frame;
     if(challenge_mode){

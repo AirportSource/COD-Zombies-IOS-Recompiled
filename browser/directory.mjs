@@ -2,7 +2,7 @@ import {catalogue} from './achievements.mjs';
 import {RequestError} from './reports.mjs';
 
 const common={
-  map:/^[0-3]$/, mode:/^(solo|coop)$/, source:/^(reported|confirmed)$/
+  map:/^[0-4]$/, mode:/^(solo|coop)$/, source:/^(reported|confirmed)$/
 };
 const page=/^(0|[1-9][0-9]{0,5})$/;
 const player=/^[A-Za-z0-9_-]{2,30}$/;
