@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from launcher import desktop
 import lobbies
+import weapon_speed
 
 lab=Path(os.environ["ARSENAL_WORK"])
 bank=lab.parent/"arsenal9"
@@ -26,6 +27,7 @@ def host(cache):
         nonlocal s
         if s.count(old)!=1:raise ValueError("Unexpected player source: "+old)
         s=s.replace(old,new)
+    edit('#include "profiles.h"',weapon_speed.even((bank/"profiles.h").read_text(encoding="utf-8")))
     edit('static void movement(float x,float y){','''#include "../coop/aim_motion.h"
 static AimMotion pc_aim;
 int pc_local_pad(u32 pad){return pad&&local_player().pad==pad;}

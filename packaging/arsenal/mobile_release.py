@@ -2,6 +2,7 @@
 import hashlib, os, sys
 from launcher import mobile_profile
 import lobbies
+import weapon_speed
 from pathlib import Path
 
 lab=Path(os.environ['ARSENAL_WORK'])
@@ -116,6 +117,8 @@ def prepare(build):
         replace(native/folder/unit,
                 ('cmd==32&&challenge_mode==4&&map>=1&&map<=3','cmd==32&&challenge_mode==4&&map>=1&&map<=4'),
                 ('Arsenal connection lost.','Connection lost.'),('No Arsenal host found.','No host found.'))
+        f=native/folder/unit
+        put(f,weapon_speed.even(read(f)))
         replace(native/folder/'public_flow.inc',
                 ('void codz_public_result(uint32_t command){','void codz_public_result(uint32_t command){\n    if(!challenge_mode&&!pub.phase)return;'),
                 ('int codz_public_stop_host(uint32_t command){','int codz_public_stop_host(uint32_t command){\n    if(!challenge_mode&&!pub.phase)return 0;'))

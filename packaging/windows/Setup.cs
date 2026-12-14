@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("COD Zombies Recompiled")]
-[assembly: AssemblyVersion("0.3.16.0")]
+[assembly: AssemblyVersion("0.3.17.0")]
 [assembly: AssemblyProduct("COD Zombies Recompiled")]
 partial class Setup : Form {
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"COD-Zombies-Recompiled");
