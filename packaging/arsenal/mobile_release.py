@@ -2,6 +2,7 @@
 import hashlib, os, sys
 from launcher import mobile_profile
 import lobbies
+import mobile_account
 import weapon_speed
 from pathlib import Path
 
@@ -142,6 +143,7 @@ def prepare(build):
     put(f,t)
     lobbies.mobile(native)
     multiplayer_update(native)
+    mobile_account.mobile(build)
 
 
 def multiplayer_update(native):

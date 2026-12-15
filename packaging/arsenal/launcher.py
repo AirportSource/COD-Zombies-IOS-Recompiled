@@ -151,5 +151,48 @@ def mobile_profile(s):
     t=once(t,'        x=48;y=295;break;}', '''        if(profile){*step=9;return 1;}
         x=48;y=295;break;}''')
     s=s[:i]+t+s[j:]
-    return once(s,'codz_room_status(3,"Sign-in failed.',
-                'codz_room_status(3,action==4?"Could not verify registration. Try signing in or choose another name.":"Sign-in failed.')
+    return mobile_restart(s)
+
+def mobile_restart(s):
+    # Account tab requests (1 sign in, 4 create, 5 abort) may follow each other
+    # in one game process. The flow used to be one-shot: a request was only read
+    # on the main menu at step 1, a failure parked it at step 99 for good, and a
+    # create accepted the previous profile's verified flag. Now every request
+    # returns to the main menu first, signs the current profile out, waits a
+    # bounded time for the service to confirm, and reports failures as status 37
+    # so the Java side can retry or show a message.
+    s=once(s,'    static int action;','    static int action;\n    static uint64_t settle;')
+    s=once(s,'''    if(atomic_load(&ar_account)==3){
+        *step=99;codz_room_status(31,"","",0);return 1;
+    }''','''    int fresh=atomic_load(&ar_account);
+    if(fresh==3){
+        *step=99;codz_room_status(31,"","",0);return 1;
+    }
+    if(fresh&&*step>=2&&*step<=12){*step=13;settle=0;}''')
+    s=once(s,'''        if(!action)return 1;
+        if(page!=1||n!=5||!back)goto denied;
+        y=158;break;''','''        if(!action||action==5)return 1;
+        if(page!=1||n!=5||!back){atomic_store(&ar_account,action);*step=13;return 1;}
+        settle=0;
+        if(action!=2){
+            // Sign out first: the new name must verify on its own.
+            u32 pr=rd(0xa1a558);
+            if(layout_ptr(pr,0x300))ACCESS(uint8_t,pr+0x2f7)=0;
+        }
+        y=158;break;''')
+    s=once(s,'''        if(!layout_ptr(pr,0x300)||!ACCESS(uint8_t,pr+0x2f7))goto denied;''',
+           '''        if(!layout_ptr(pr,0x300)||!ACCESS(uint8_t,pr+0x2f7)){
+            // The service can confirm a new profile a few seconds late.
+            if(!settle)settle=now+12000;
+            if(now<settle)return 1;
+            goto denied;
+        }''')
+    s=once(s,'''    case 12:if(page==1&&n==5&&back)*step=1;return 1;''',
+           '''    case 12:case 13:
+        // Back to the main menu, where the next request starts.
+        if(page==1&&n==5&&back){*step=1;return 1;}
+        if(page<=1||!back)return 1;
+        tap_menu(frame+1,48,295);*next=now+450;return 1;''')
+    return once(s,'''    *step=99;codz_room_status(3,"Sign-in failed. Check your credentials and network, then try Online Profile again.","",0);return 1;''',
+                '''    *step=13;settle=0;
+    ar_profile_message(action==4?"Registration not verified":"Sign-in failed");return 1;''')
