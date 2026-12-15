@@ -2,11 +2,11 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-**[v0.3.19 · Round recovery and progress fixes](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.19)**
+**[v0.3.20 · Account tab and up-to-date multiplayer](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.20)**
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.19/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.19/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.19/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.20/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.20/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.20/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**Already playing v0.3.18?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
+**Already playing v0.3.19?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
 
 **Base Game** opens the original main menu with the original maps. Use **Play Solo** or **Host Online** for the selected launcher map. The Server Browser lists compatible rooms across all five maps. Joining loads the host’s map. Hosts can see the roster and kick guests in the waiting lobby.
 
@@ -27,7 +27,7 @@ Choose **Nacht der Untoten**, **Verrückt**, **Shi No Numa**, **Der Riese** or *
 
 ## Co-op
 
-Use v0.3.19 on every device. Open **Online Profile** and select **Sign in** or **Create account**. Each player needs a separate account. Creating an account in the launcher requires accepting public sharing. Declining cancels signup and leaves offline play available.
+Multiplayer, online and LAN, needs the latest stable release on every device. The launcher checks at every start; solo always stays available. Open the **Account** tab and **Sign in** with your name and password, or **Create account**. Each player needs a separate account, and you can create a new one at any time. Sharing your data publicly (leaderboards, scores, matches, achievements) is asked once when the account is created and kept for that account.
 
 1. Choose **Manual** or a target of **2**, **3** or **4** players, then **Host Online**.
 2. Guests open **Server Browser** and choose a waiting room across all five maps. The guest loads the host’s map automatically.
@@ -61,7 +61,7 @@ The [integration modules](src) and [Arsenal build stages](packaging/arsenal) use
 
 ## Notice
 
-This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.19 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
+This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.20 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
 
 Provided as is, without warranties. To the fullest extent permitted by law, contributors disclaim liability for loss or damage arising from use. Mandatory rights remain unaffected.
 
