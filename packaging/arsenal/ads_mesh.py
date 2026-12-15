@@ -1,0 +1,127 @@
+"""Rebuild five skinned first-person ADS models from the high-resolution stage."""
+from utils import anim, native, derbh, group, rec, h, tab
+from pathlib import Path
+import convert as cv
+import json, os, struct, lzma, sys, math
+
+def write_archive(src, dest, entry, offset, updated):
+    raw=src.read_bytes()
+    rows=cv.rows(raw)
+    end=min(r[1] for r in rows if r[1]>offset)
+    coded=lzma.compress(updated,format=lzma.FORMAT_ALONE,filters=[dict(id=lzma.FILTER_LZMA1,dict_size=65536,lc=3,lp=0,pb=2,preset=2)])
+    block=coded[:5]+struct.pack('<Q',len(updated))+coded[13:]
+    buf=bytearray(raw[:offset]+block+raw[end:])
+    for pos,off,n,m,flag,_ in rows:
+        if off>offset:struct.pack_into('<I',buf,pos,off+len(buf)-len(raw))
+        if off==offset:
+            assert n==m and flag==512
+            struct.pack_into('<II',buf,pos+4,len(updated),len(updated))
+    dest.write_bytes(buf)
+    check=derbh.Pack(dest)
+    try:assert check.read(entry)==updated
+    finally:check.close()
+
+
+def dot(g,name,model,s):
+    # The complete lens is a separate draw group. Replace it with a small
+    # double-sided disc in bone space, leaving the housing and UVs intact.
+    slot,cy,z,r = {'ak74u2':(0,460,246,7),'mpllf':(3,320,-120,8)}[name]
+    m=native.decode_model(model.body)
+    n=max(m.face_materials)+1
+    mats=list(struct.unpack_from('<%dI'%n,model.body,-4*n))
+    mat=native.decode_material(rec(g,'CIwMaterial')[mats[slot]].body)
+    tex=None
+    for t in rec(g,'CIwTexture').values():
+        try:
+            if native.texture_layout(t.body).pixel_format==14:
+                tex=t.body
+                break
+        except ValueError:continue
+    assert tex is not None
+    def add(kind,key,body):
+        table=tab(g,kind)
+        assert key not in rec(g,kind)
+        table.resources.append(group.Resource(table.resources[0].name_hash,key,body))
+    mat.textures[0]=h(name+'_ads_red')
+    mats[slot]=h(name+'_ads_emit')
+    add('CIwTexture',mat.textures[0],native.build_texture(8,8,bytes([26,38,255,255])*64,tex))
+    add('CIwMaterial',mats[slot],native.encode_material(mat))
+    faces=[(t,k) for t,k in zip(m.triangles,m.face_materials) if k!=slot]
+    assert len(s.sets)==1 and s.sets[0].bones==[0]
+    by_id={i:v[0] for i,v,_ in s.sets[0].vertices}
+    pos=[by_id[j] for j in m.position_remap]
+    center=len(pos)
+    pos.append((0,cy,z))
+    for j in range(16):
+        a=j*math.pi/8
+        pos.append((round(r*math.cos(a)),cy+round(r*math.sin(a)),z))
+        t=(center,center+1+j,center+1+(j+1)%16)
+        faces.extend([(t,slot),(t[::-1],slot)])
+    s.sets[0].vertices=[(i,[v],[1.]) for i,v in enumerate(pos)]
+    uv=m.uvs+[(.5,.5)]*17
+    vertices=m.vertices+[tuple(round(c/10) for c in v) for v in pos[center:]]
+    raw=native.build_model(vertices,uv,[t for t,k in faces],mats,[k for t,k in faces],
+          flags=0x30000,uvs2=uv,colours=[(208,208,208,255)]*center+[(255,255,255,255)]*17)
+    # Preserve the second block list (animation locators) from the ADS model.
+    tail=8+4*n
+    loc=model.body[-tail-36:-tail+4]
+    assert struct.unpack_from('<I',loc)[0]==2
+    model.body=raw[:-tail]+loc+raw[-tail+4:]
+    assert len(native.decode_model(model.body).vertices)==len(pos)
+
+def refine(name,p):
+    """Shape the ADS silhouette in donor coordinates before skin quantization."""
+    x,y,z=p
+    if name=='commando':
+        x+=10
+        if abs(x)<=25 and z<160 and y>=746:
+            x*=1.17
+            y=768+(y-768)*1.17
+    if name=='m16':
+        if abs(x)<29 and -8<=z<=18 and y>=813:
+            x=(x+1)*1.28
+            y=848+(y-841)*1.28
+        if z>3000 and y>=767:y+=53
+    if name=='famas':
+        if z>950 and y>=1000:y+=11
+        if z<160 and abs(x)<27 and y>=1014:y=1041+(y-1036)*1.12
+    if name=='ak74u2' and 300<=z<=470 and 660<=y<=835:
+        # Round the upper shell while keeping its feet on the existing base.
+        if y>=780:
+            outer=abs(x)>105 or (y>799 and abs(x)>85) or y>=817
+            radius=99 if outer else 86
+            a=math.atan2(y-737,x)
+            x,y=radius*math.cos(a),737+radius*math.sin(a)
+    return tuple(round(c*10/16) for c in (x,y,z))
+
+def build(src,dest):
+    assert src.resolve()!=dest.resolve()
+    base=Path(os.environ['ARSENAL_WORK']).parent/'arsenal9'
+    manifest=json.loads((base/'cache/manifest.json').read_text())
+    bo=derbh.Pack(base.parent/'blackops_hires.dz')
+    items={}
+    for level in ['kino','ascension','callofthedead']:
+        items.update(rec(group.parse(bo.read('ingame/weapons/weapons_'+level+'.group.bin')),'CIwModel'))
+    bo.close()
+    pack=derbh.Pack(src)
+    offset=pack._entries[cv.PLAYER][0]
+    g=group.parse(pack.read(cv.PLAYER))
+    pack.close()
+    # Restrict edits to the ADS variant. Other animations and LODs stay intact.
+    for name in ['m16','commando','famas','ak74u2','mpllf']:
+        key=h(name+'_ads')
+        ref=manifest[name]['models'][1]
+        m=native.decode_model(items[int(ref['source'],16)].body)
+        model=rec(g,'CIwModel')[key]
+        skin=rec(g,'CIwAnimSkin')[key]
+        s=anim.decode_skin(skin.body)
+        root=next(st for st in s.sets if st.bones==[0])
+        for i,v,_ in root.vertices:
+            orig=m.vertices[i]
+            assert tuple(round(x/16)*10 for x in orig)==v[0]
+            v[0]=refine(name,orig)
+        if name in ('ak74u2','mpllf'):dot(g,name,model,s)
+        skin.body=anim.encode_skin(s)
+    write_archive(src,dest,cv.PLAYER,offset,group.encode(g))
+
+if __name__=='__main__':build(Path(sys.argv[1]),Path(sys.argv[2]))

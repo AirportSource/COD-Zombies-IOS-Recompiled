@@ -17,7 +17,7 @@ stub=r'''
     static string signature;
     static bool bad;
     static int transfers;
-    static string latestTag="v0.3.20";
+    static string latestTag="v0.3.21";
     static bool unavailable;
     static void Fetch(string route,Stream dest,long limit){
         if(route=="latest"){
@@ -38,7 +38,7 @@ harness=r'''
 using System;
 using System.IO;
 using System.Security.Cryptography;
-[assembly:System.Reflection.AssemblyVersion("0.3.19.0")]
+[assembly:System.Reflection.AssemblyVersion("0.3.20.0")]
 partial class Setup {
     static readonly string Root=Environment.CurrentDirectory;
     static string Hash(string path){
@@ -56,18 +56,18 @@ partial class Setup {
         File.WriteAllText(hub,"untouched");
         asset=args[0];signature="missing";
         if(MultiplayerVersionStatus()!=21)throw new Exception("old client allowed");
-        latestTag="v0.3.19";
+        latestTag="v0.3.20";
         if(MultiplayerVersionStatus()!=0)throw new Exception("current client blocked");
         unavailable=true;
         if(MultiplayerVersionStatus()!=22)throw new Exception("unverified client allowed");
         unavailable=false;
-        latestTag="v0.3.20";
+        latestTag="v0.3.21";
         if(transfers!=0)throw new Exception("startup check downloaded a package");
         if(!CheckUpdate(true).Contains("refused")||transfers!=0)throw new Exception("unsigned");
         if(File.Exists(old)||File.ReadAllText(hub)!="untouched")throw new Exception("legacy cleanup");
         signature=File.ReadAllText("receipt").Trim();
-        if(ValidRelease("v0.3.21",Hash(asset),signature.Split(' ')[1]))throw new Exception("version binding");
-        if(ValidRelease("v0.3.19",Hash(asset),signature.Split(' ')[1]))throw new Exception("rollback");
+        if(ValidRelease("v0.3.22",Hash(asset),signature.Split(' ')[1]))throw new Exception("version binding");
+        if(ValidRelease("v0.3.20",Hash(asset),signature.Split(' ')[1]))throw new Exception("rollback");
         bad=true;
         if(!CheckUpdate(true).Contains("damaged"))throw new Exception("tamper");
         bad=false;
@@ -75,7 +75,7 @@ partial class Setup {
         Console.WriteLine(CheckUpdate(true));
         if(Cached()==null||transfers!=2)throw new Exception("cache");
         if(!CheckUpdate(true).Contains("ready")||transfers!=2)throw new Exception("redownload");
-        File.AppendAllText(Path.Combine(Cache,"v0.3.20.exe"),"changed");
+        File.AppendAllText(Path.Combine(Cache,"v0.3.21.exe"),"changed");
         if(Cached()!=null)throw new Exception("cache tamper");
         Console.WriteLine("Receipt, version binding, tamper rejection and cache reuse passed.");
     }
@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as d:
     if len(sys.argv)>2:
         (work/'receipt').write_bytes(Path(sys.argv[2]).read_bytes())
     else:
-        args=['pwsh.exe','-NoProfile','-File',src/'SignRelease.ps1','-Installer',installer,'-Version','0.3.20']
+        args=['pwsh.exe','-NoProfile','-File',src/'SignRelease.ps1','-Installer',installer,'-Version','0.3.21']
         (work/'receipt').write_bytes(sp.check_output(args))
     (work/'Updates.cs').write_text(text[:start]+stub+text[end:],encoding='utf-8')
     (work/'Test.cs').write_text(harness,encoding='utf-8')

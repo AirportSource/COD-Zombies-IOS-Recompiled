@@ -27,6 +27,9 @@ def host(cache):
         nonlocal s
         if s.count(old)!=1:raise ValueError("Unexpected player source: "+old)
         s=s.replace(old,new)
+    # Keep the runtime catalogue check in sync with the skinned ADS meshes.
+    edit("bcf10d0a7a79c1bfad682848595d4d49a994e82d5a77aa34a75374692a0dc04f",
+         "542a3c055270d0e05e4805f8df201f7afd70f4b7009c233ffb4794f9684e14dc")
     edit('#include "profiles.h"',weapon_speed.even((bank/"profiles.h").read_text(encoding="utf-8")))
     # Community Hub and Updates run in the setup EXE. When it reports that an
     # update has started (exit code 10), close this launcher so only the new

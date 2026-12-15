@@ -11,7 +11,7 @@ TOOLS = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 LLVM = Path(os.environ.get('LLVM_BIN', 'C:/Program Files/LLVM/bin'))
 CSC = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-VERSION = '0.3.20'
+VERSION = '0.3.21'
 PLAYER = 'Player-' + VERSION + '-airfield.exe'
 SETUP = 'COD-Zombies-Recompiled-Windows-x64.exe'
 SESSION = 'dbf532bab82f975e04fdcf97f8cf3ebf26b375977200e67eeaa423c47708fcc5'
@@ -98,7 +98,6 @@ def build():
     out('session_config.h',f'#define CODZ_SESSION_SHA256 "{SESSION}"\n#define CODZ_SESSION_SIZE 25572864u\n')
     sys.path.insert(0,str(HERE.parent/'arsenal'))
     from windows_release import host,engine,lab,bank
-    import ads_art
     from delta import FILES
     cache='arsenal-'+VERSION
     patches=Path(os.environ['CODZ_DELTA'])
@@ -111,7 +110,7 @@ def build():
     out('engine.c',engine())
     run(sys.executable,'-B','title_cache.py',cwd=theme)
     art=HERE.parent/'art/airfield.png'
-    out('night.rc',f'701 RCDATA "{art.as_posix()}"\n702 RCDATA "title-alpha.bin"\n703 RCDATA "barlowcondensed/BarlowCondensed-SemiBold.ttf"\n'+ads_art.resources(OUT))
+    out('night.rc',f'701 RCDATA "{art.as_posix()}"\n702 RCDATA "title-alpha.bin"\n703 RCDATA "barlowcondensed/BarlowCondensed-SemiBold.ttf"\n')
     run(LLVM/'llvm-rc.exe','/fo',OUT/'night.res',OUT/'night.rc',cwd=theme)
     run(LLVM/'clang.exe','-std=c++17','-DNDEBUG','-O2','-c',SRC/'pvrtc.cpp','-o','pvrtc.obj')
     run(LLVM/'clang.exe','-std=c17','-fms-extensions','-D_CRT_SECURE_NO_WARNINGS','-fno-strict-aliasing',
