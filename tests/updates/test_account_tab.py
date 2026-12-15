@@ -63,6 +63,7 @@ def sources(build):
               'direct game sign-in in the profile worker')
         check('finish_account(profile_saved(pr)?ACCOUNT_SAVED:ACCOUNT_CONFLICT);' in tick,
               'direct sign-in keeps the game save it wrote')
+        check('dw_call(0x21fc00' not in host, 'creating signs in (0x21fc00 misreports new names)')
         check('dw_call(0x132b20,pr,0,0,0);' in host and 'if(!pr||!dw_online()){dw.phase=0;return DW_NO_ANSWER;}' in host,
               'direct sign-in saves and never succeeds with the service off')
         check('if(!type)account_close();' in host, 'sign-in stops with the launcher')

@@ -398,14 +398,13 @@ int main(void){
     /* 3. Unknown name. */
     login_err=4;start(1);visit(17,6,20,-1);visit(17,6,21,-1);visit(17,6,13,-1);
     assert(!strcmp(label,"Sign-in failed: unknown name"));menu();
-    /* 4. Create: the name is taken. */
-    create_busy=2;create_ok=0;create_err=2;start(4);assert(creates==1);
-    visit(17,6,20,-1);visit(17,6,20,-1);visit(17,6,21,-1);visit(17,6,13,-1);
-    assert(!strcmp(label,"Registration not verified: name taken")&&logins==3);menu();
-    /* 5. Create, then sign in with it. */
-    create_busy=1;create_ok=1;login_busy=0;login_ok=1;start(4);
-    visit(17,6,20,-1);visit(17,6,20,-1);visit(17,6,20,-1);assert(logins==4);
-    visit(17,6,21,-1);visit(17,6,13,-1);assert(!strcmp(label,"Profile validated")&&verified==1&&saves==2&&creates==2);menu();
+    /* 4. Create a name that exists with another password. */
+    login_ok=0;login_err=5;start(4);visit(17,6,20,-1);visit(17,6,21,-1);visit(17,6,13,-1);
+    assert(!strcmp(label,"Registration not verified: wrong password")&&logins==4);menu();
+    /* 5. Create a new name: the service creates it while signing in. */
+    login_busy=1;login_ok=1;start(4);
+    visit(17,6,20,-1);visit(17,6,20,-1);assert(logins==5);
+    visit(17,6,21,-1);visit(17,6,13,-1);assert(!strcmp(label,"Profile validated")&&verified==1&&saves==2&&creates==0);menu();
     /* 6. No answer: bounded at 15 seconds, then reported. */
     login_busy=1000;login_ok=0;login_err=0;start(1);visit(17,6,20,-1);visit(17,6,20,-1);
     now+=15000;visit(17,6,21,-1);visit(17,6,13,-1);assert(!strcmp(label,"No answer"));menu();
@@ -423,13 +422,15 @@ def direct(build):
     start=source.index('static void ar_profile_message(')
     flow=source[start:source.index('static int challenge_frame(',start)]
     assert 'dw_call(0x2200c4' in flow and 'dw_call(0x132b20' in flow
+    # Creating signs in: 0x21fc00 answered "name in use" for a new name in a live test.
+    assert 'dw_call(0x21fc00' not in flow
     with tempfile.TemporaryDirectory() as temp:
         path=Path(temp)/'direct.c'
         path.write_text(DIRECT_HARNESS+flow+DIRECT_REPLAY,encoding='utf-8')
         exe=path.with_suffix('.exe')
         subprocess.run([os.environ.get('CC','clang'),'-std=c17','-Wno-everything',path,'-o',exe],check=True)
         subprocess.run([exe],check=True)
-    print('PASS direct game sign-in: sign in, create then sign in, reasons (wrong password, unknown name, name taken),')
+    print('PASS direct game sign-in: sign in, create (signs in), reasons (wrong password, unknown name),')
     print('     bounded wait, no false success when the service stops, menus when it is not enabled')
 
 if __name__=='__main__':

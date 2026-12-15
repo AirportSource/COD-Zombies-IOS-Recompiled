@@ -19,6 +19,14 @@ calls those screens make, found in the iOS 1.5.0 binary:
   0x1bb620(profile + 0x318)    the profile sync the game starts on success
   0x132b20(profile)            CSaveManager save, as on leaving those screens
 
+Tested on Windows against the game's Online service (2026-12-15):
+- 0x2200c4 signs in, and creates the account when the name is new there:
+  a new name was accepted in 2 s and could sign in afterwards (the menus
+  got no answer for 20 s with the same new name, the original bug).
+- An existing name with another password: error 5 (wrong password) in 2 s.
+- 0x21fc00 answered "name in use" (2) for a new random name, which could
+  then sign in. So creating also uses 0x2200c4; 0x21fc00 is not called.
+
 All of them read the state at 0xa163d4. Its byte +1 is set while the game's
 Online service is enabled, and the success tests return 1 when it is not, so
 every step checks it first. The profile is rd(0xa1a558): password +0x2b5 and
@@ -55,10 +63,7 @@ static int dw_start(int create,const char *user,const char *pass,uint64_t now){
     memset(secret,0,32);memcpy(secret,pass,m);
     ACCESS(uint8_t,pr+0x2f7)=0;ACCESS(uint8_t,pr+0x2f6)=0;ACCESS(uint8_t,pr+0x2f5)=0;
     dw.since=now;
-    if(create){
-        if(!dw_call(0x21fc00,pr+0x2d5,pr+0x2b5,0,0))return DW_NO_ANSWER;
-        dw.phase=1;return DW_BUSY;
-    }
+    /* Creating signs in too: the service creates a new name (see above). */
     dw.phase=2;return DW_BUSY;
 }
 /* One step per frame. Each wait is bounded at 15 seconds. */
@@ -66,17 +71,6 @@ static int dw_tick(uint64_t now){
     u32 pr=dw_profile();
     if(!pr||!dw_online()){dw.phase=0;return DW_NO_ANSWER;}
     switch(dw.phase){
-    case 1:
-        if(dw_call(0x220058,0,0,0,0)){
-            if(now-dw.since<15000)return DW_BUSY;
-            dw.phase=0;return DW_NO_ANSWER;
-        }
-        if(!dw_call(0x21fde4,0,0,0,0)){
-            u32 e=dw_call(0x21fe88,0,0,0,0);
-            dw.phase=0;
-            return e==2?DW_NAME_TAKEN:e==3||e==4?DW_NAME_REFUSED:DW_NO_ANSWER;
-        }
-        dw.phase=2;dw.since=now;return DW_BUSY;
     case 2:
         ACCESS(uint8_t,pr+0x2f5)=1;
         if(!dw_call(0x2200c4,pr+0x2d5,pr+0x2b5,1,0)){dw.phase=0;return DW_NO_ANSWER;}
