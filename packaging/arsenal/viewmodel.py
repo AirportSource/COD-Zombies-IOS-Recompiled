@@ -22,25 +22,25 @@ static void ar_center(float *tx,float *ty,int pass){
 // Scale around the optical axis and offset proportionally to depth.
 static float idle_weight;
 static int ar_idle(float *v,unsigned count){
-    float zoom,x,y;
+    float zoom,x;
     switch(ar_index){
     case 0:case 16:case 17:case 45:case 48:
-        zoom=1.34f;x=.085f;y=-.178f;break;
+        zoom=1.34f;x=.085f;break;
     case 30:case 38:case 43:
-        zoom=1.09f;x=0;y=-.095f;break;
+        zoom=1.09f;x=0;break;
     case 1:case 47:
-        zoom=1.29f;x=.081f;y=-.196f;break;
+        zoom=1.29f;x=.081f;break;
     case 3:case 13:case 32:case 42:
-        zoom=1.24f;x=.057f;y=-.176f;break;
+        zoom=1.24f;x=.057f;break;
     case 12:case 14:case 21:case 41:case 51:
-        zoom=1.28f;x=.068f;y=-.184f;break;
+        zoom=1.28f;x=.068f;break;
     case 8:case 23:case 37:case 53:
-        zoom=1.26f;x=.039f;y=-.201f;break;
+        zoom=1.26f;x=.039f;break;
     case 2:case 9:case 15:case 20:case 31:case 44:case 50:
-        zoom=1.22f;x=.049f;y=-.165f;break;
+        zoom=1.22f;x=.049f;break;
     case 4:case 5:case 6:case 7:case 10:case 11:case 19:case 22:
     case 33:case 34:case 35:case 36:case 39:case 40:case 49:case 52:
-        zoom=1.24f;x=.071f;y=-.181f;break;
+        zoom=1.24f;x=.071f;break;
     default:return 0;
     }
     float t=idle_weight*(1.f-ar_blend)*(1.f-ar_run);
@@ -49,7 +49,8 @@ static int ar_idle(float *v,unsigned count){
     float scale=1.f+t*(zoom-1.f);
     for(unsigned i=0;i<count;i++,v+=3){
         v[0]=scale*v[0]+x*t*v[2];
-        v[1]=scale*v[1]+y*t*v[2];
+        // Keep the original vertical origin while scaling the rig uniformly.
+        v[1]*=scale;
     }
     return 1;
 }
