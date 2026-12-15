@@ -77,9 +77,8 @@ def desktop_profile(s):
     s=once(s,'int action,step,input,accepted,had_save;', 'int action,step,input,accepted,had_save,creating;')
     s=once(s,'label(dc,2,LITE,72,16,365,45,DT_LEFT,L"Online Profile");',
            'label(dc,2,LITE,72,16,365,45,DT_LEFT,account.creating?L"Create Account":L"Online Profile");')
-    s=once(s,'    if(account.had_save)choice(L"Reconnect saved account",SAVED_BTN,28,259,412,36);',
-           '''    choice(L"Create account",NEW_BTN,28,259,account.had_save?200:412,36);
-    if(account.had_save)choice(L"Reconnect",SAVED_BTN,240,259,200,36);''')
+    # The form signs in only. New accounts come from the Account tab, which
+    # passes the name and password to this worker (account.creating=1).
     s=once(s,'        if(id==SAVED_BTN&&account.had_save){', '''        if(id==NEW_BTN){
             account.creating=!account.creating;
             SetDlgItemTextW(win,NEW_BTN,account.creating?L"Back to sign in":L"Create account");
@@ -102,12 +101,8 @@ def desktop_profile(s):
     s=once(s,'id<=SAVED_BTN;','id<=NEW_BTN;')
     s=once(s,'account.hint=L"Checking your account with the Online service...";',
            'account.hint=account.creating?L"Creating your Online account...":L"Checking your account with the Online service...";')
-    s=once(s,'ACCOUNT_CONFLICT,ACCOUNT_OFFLINE};','ACCOUNT_CONFLICT,ACCOUNT_OFFLINE};\n#define ACCOUNT_RECHECK 9')
-    # Players saw the post sign-up check fail after every sign-up, so show no
-    # warning. The launcher checks the profile again and the Online Profile
-    # button shows whether the new account is signed in.
-    s=once(s,'if(now>account.until||!network_ready){finish_account(ACCOUNT_OFFLINE);',
-           'if(now>account.until||!network_ready){finish_account(account.creating&&account.step>=7?ACCOUNT_RECHECK:ACCOUNT_OFFLINE);')
+    # A creation that cannot be confirmed reports a failure. The Account tab
+    # then signs in with the same name and password to confirm it.
     s=once(s,'int page=profile_page();','int page=profile_page(),form=account.creating?27:16;')
     s=once(s,'if(b->x==0&&b->w==370&&(b->y==80||b->y==140))fields++;',
            '''if(b->x==0&&b->w>=280&&b->h<=75&&
@@ -121,19 +116,16 @@ def desktop_profile(s):
     t=s[i:j].replace('page==16','page==form').replace('page!=16','page!=form')
     t=t.replace('account.input=1;y=100;', 'account.input=1;y=account.creating?120:100;')
     t=t.replace('account.input=2;y=160;', 'account.input=2;y=account.creating?180:160;')
-    t=t.replace('finish_account(ACCOUNT_DENIED);','finish_account(account.creating?ACCOUNT_RECHECK:ACCOUNT_DENIED);')
     t='''    if(account.creating&&(account.step==7||account.step==8)&&back){
         if(page==15){
             if(!verified||strcmp(account.user,(char*)span(pr+0x2d5,33))){
-                finish_account(ACCOUNT_RECHECK);return;
+                finish_account(ACCOUNT_DENIED);return;
             }
             account.accepted=1;account.step=9;
         }else if(page==form&&fields==2&&account.step==7)return;
     }
 '''+t
     t=t.replace('!verified||!online_channel_ready()||','!verified||(!account.creating&&!online_channel_ready())||')
-    t=t.replace('if(!staged_slots&&account.action==1){finish_account(ACCOUNT_CONFLICT);',
-                'if(!staged_slots&&account.action==1){finish_account(account.creating?ACCOUNT_RECHECK:ACCOUNT_CONFLICT);')
     return s[:i]+t+s[j:]
 
 def mobile_profile(s):

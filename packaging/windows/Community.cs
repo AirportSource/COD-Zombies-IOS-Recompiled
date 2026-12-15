@@ -86,152 +86,44 @@ partial class Setup {
             }
         }
     }
-    static string HubHash(string value){
-        using(var sha=System.Security.Cryptography.SHA256.Create())
-            return BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes(value))).Replace("-","").ToLowerInvariant();
-    }
-    static string TransferProof(string raw){
-        string code=raw.Trim().ToUpperInvariant();
-        if(!Regex.IsMatch(code,@"\AHUB-(?:[A-F0-9]{4}-){5}[A-F0-9]{4}\z"))return null;
-        string hex=code.Substring(4).Replace("-","");
-        string payload=hex.Substring(0,20);
-        if(HubHash("CODZ/check/2/"+payload).Substring(0,4)!=hex.Substring(20).ToLowerInvariant())return null;
-        return HubHash("CODZ/proof/2/"+payload);
-    }
-    // Called after the launcher has obtained consent, verified the exact new
-    // Online alias and persisted its save. Only the alias crosses processes.
+    // Accounts are signed in and created in the launcher's Account tab, which
+    // asks the data-sharing question once and creates the Hub account first.
+    // Older callers of --hub-register only migrate a legacy link.
     static void RegisterPublicProfile(string name){
-        string path=AccountBase(name);
-        using(var gate=new System.Threading.Mutex(false,@"Local\CODZ.Hub."+name)){
-            try{if(!gate.WaitOne(0))return;}catch(System.Threading.AbandonedMutexException){}
-            try{
-                if(Regular(path+".dat")||Regular(path+".skip")||MigrateAccount(name))return;
-                dynamic data=HubRequest("enroll",new {name,platform="windows",consent=true,listed=true},null);
-                if((string)data["name"]!=name||!(bool)data["listed"])throw new InvalidDataException();
-                SaveAccount(name,(string)data["token"],true,true);
-            }catch(Exception){
-                MessageBox.Show("Online account saved. Hub setup did not finish. Open Community Hub > My account to retry or use a transfer code for an existing profile.","Community Hub");
-            }finally{gate.ReleaseMutex();}
-        }
+        try{MigrateAccount(name);}catch(Exception){}
     }
     static void AccountDialog(Form owner,bool automatic){
         string name=HubName;
-        if(name==""){
-            MessageBox.Show("Sign in to Online in the game, then open Community Hub and select My account.","Hub account");return;
+        if(automatic){
+            if(name!="")try{MigrateAccount(name);}catch(Exception){}
+            return;
         }
-        string path=AccountBase(name);
-        using(var gate=new System.Threading.Mutex(false,@"Local\CODZ.Hub."+name)){
-        try{if(!gate.WaitOne(0))return;}catch(System.Threading.AbandonedMutexException){}
-        try{
-        if(automatic&&(Regular(path+".dat")||Regular(path+".skip")))return;
-        try{if(MigrateAccount(name)&&automatic)return;}catch(WebException){/* Offer a retry without replacing the legacy link. */}
-        string key=AccountKey(name);
-        bool linked=key!=null;
-        using(var f=ServiceForm("Hub account   /   "+name,558,linked?590:526)){
-            var box=Options(f,"Online profile   /   "+name+"\n\n"+
-                (linked?"This Online account has its own Hub history. You can also use it on another device.":
-                "Agree to publish your name, rooms, match history and scores on codzrecompiled.win. Transfer codes keep the existing profile visibility. Your game password stays out of the Hub."));
-            var guests=new CheckBox{Text="Share my results as a public co-op guest",AutoSize=true,Checked=Regular(path+".guests")};
-            var status=new Label{AutoSize=true,MaximumSize=new Size(490,0),Margin=new Padding(4,10,4,8)};
-            var listed=new CheckBox{Text="Show my profile and scores in public leaderboards",AutoSize=true};
-            var solo=new CheckBox{Text="Share live solo games and scores with the Hub",AutoSize=true,Checked=linked&&Regular(path+".solo")};
-            if(linked)box.Controls.Add(listed);
-            else {listed.Checked=true;guests.Checked=true;solo.Checked=true;}
-            box.Controls.Add(guests);box.Controls.Add(solo);
-            var action=new FlowLayoutPanel{AutoSize=true,MaximumSize=new Size(500,0)};
-            if(!linked){
-                box.Controls.Add(new Label{AutoSize=true,Text="HUB- code only. Leave blank to register. Never enter a password.",Margin=new Padding(3,12,3,4)});
-                var code=Secret(box);code.MaxLength=64;
-                code.TextChanged+=(s,e)=>{listed.Enabled=code.Text.Trim()=="";status.Text=listed.Enabled?"":"Your existing profile visibility will be preserved.";};
+        string key=null;
+        try{if(name!="")key=AccountKey(name);}catch(Exception){}
+        bool sharing=key!=null&&Regular(AccountBase(name)+".guests");
+        string text=name==""?"Sign in or create an account in the launcher's Account tab.":
+            key==null?name+" is not linked to the Community Hub on this PC.\n\nSign in with your name and password in the launcher's Account tab to link it.":
+            "Signed in as "+name+".\n\nPublic sharing: "+(sharing?"On (leaderboards, scores, matches, achievements)":"Off")+
+            "\nChosen when the account was created. It cannot be changed.\n\nSign in, sign out and create accounts in the launcher's Account tab.";
+        using(var f=ServiceForm("Account"+(name==""?"":"   /   "+name),520,key!=null?300:220)){
+            f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;
+            var box=Options(f,text);
+            var status=new Label{AutoSize=true,MaximumSize=new Size(470,0),Margin=new Padding(4,10,4,8)};
+            if(key!=null){
+                var action=new FlowLayoutPanel{AutoSize=true,MaximumSize=new Size(480,0)};
                 box.Controls.Add(action);
-                ServiceButton(action,"Agree and connect",async (s,e)=>{
-                    bool share=guests.Checked,expose=listed.Checked,single=solo.Checked,create=code.Text.Length==0;
-                    string proof=create?null:TransferProof(code.Text);
-                    code.Clear();
-                    if(!create&&proof==null){
-                        status.Text="Invalid HUB- code. Nothing was sent. Generate a new code with v0.3.10 or later.";return;
-                    }
-                    action.Enabled=false;status.Text="Connecting...";
-                    try{
-                        string token=await Task.Run(()=>{
-                            object body;
-                            if(create)body=new {name,platform="windows",consent=true,listed=expose};
-                            else body=new {name,platform="windows",consent=true,proof};
-                            dynamic data=HubRequest("enroll",body,null);
-                            if((string)data["name"]!=name)throw new InvalidDataException();
-                            return (string)data["token"];
-                        });
-                        SaveAccount(name,token,share,single);
-                        if(!f.IsDisposed){code.Clear();MessageBox.Show(f,"Connected as "+name+". Sharing starts automatically for public co-op.","Community Hub");f.Close();}
-                    }catch(Exception ex){
-                        var err=ex as WebException;
-                        var res=err==null?null:err.Response as HttpWebResponse;
-                        if(!f.IsDisposed){action.Enabled=true;status.Text=res!=null&&res.StatusCode==HttpStatusCode.Conflict?
-                            "This name already exists. Generate a transfer code on the linked device. If unavailable, contact the Hub operator.":
-                            "Could not connect. Check your code, account and Internet connection.";}
-                    }
-                });
-                ServiceButton(action,"Keep this account offline",(s,e)=>{Atomic(path+".skip",new byte[]{1});f.Close();});
-            }else{
-                var awards=new CheckBox{Text="Import and sync achievements from this save",Enabled=false,AutoSize=true};
-                box.Controls.Add(awards);
-                box.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(490,0),ForeColor=Color.Silver,
-                    Text="Only enable this if the local save belongs to "+name+". A shared save may include other players’ unlocks. Listed profiles show them publicly. Turn off and save to remove this device’s contribution."});
-                box.Controls.Add(action);action.Enabled=listed.Enabled=false;
-                f.Shown+=async(s,e)=>{
-                    try{
-                        dynamic info=await Task.Run(()=>HubRequest("me",new {},key));
-                        if(f.IsDisposed)return;
-                        if((string)info["name"]!=name)throw new InvalidDataException();
-                        awards.Enabled=info.ContainsKey("achievements");
-                        awards.Checked=awards.Enabled&&(bool)info["achievements"];
-                        listed.Checked=(bool)info["listed"];listed.Enabled=action.Enabled=true;
-                    }catch{if(!f.IsDisposed)status.Text="Could not check the account. Reopen after connecting to Online.";}
-                };
-                ServiceButton(action,"Save settings",async (s,e)=>{
-                    bool share=guests.Checked,expose=listed.Checked,single=solo.Checked,track=awards.Checked;
-                    action.Enabled=false;
-                    object options=awards.Enabled?(object)new {listed=expose,achievements=track}:new {listed=expose};
-                    try{await Task.Run(()=>HubRequest("profile",options,key));
-                        SaveAccount(name,key,share,single,track);if(!f.IsDisposed)status.Text="Settings saved for "+name+".";}
-                    catch{if(!f.IsDisposed)status.Text="Could not save settings.";}
-                    finally{if(!f.IsDisposed)action.Enabled=true;}
-                });
-                ServiceButton(action,"Transfer code",async(s,e)=>{
-                    action.Enabled=false;
-                    try{dynamic info=await Task.Run(()=>HubRequest("transfer",new {format=2},key));
-                        if(!f.IsDisposed){
-                            string value=(string)info["code"];
-                            if(TransferProof(value)==null)throw new InvalidDataException();
-                            status.Text="Private code for "+name+" only. Expires in 10 minutes.\n"+value;
-                            var clear=new System.Windows.Forms.Timer{Interval=600000};
-                            clear.Tick+=(a,b)=>{clear.Dispose();if(!f.IsDisposed&&status.Text.EndsWith(value))status.Text="Code expired.";};
-                            f.FormClosed+=(a,b)=>clear.Dispose();clear.Start();
-                        }}
-                    catch{if(!f.IsDisposed)status.Text="Could not generate a transfer code.";}
-                    finally{if(!f.IsDisposed)action.Enabled=true;}
-                });
-                ServiceButton(action,"Sign out others",async(s,e)=>{
-                    if(MessageBox.Show(f,"Sign out other installations for "+name+" and cancel pending transfer codes? This PC will stay linked.","Hub security",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-                    action.Enabled=false;
+                ServiceButton(action,"Sign out other devices",async(s,e)=>{
+                    if(MessageBox.Show(f,"Sign out other installations for "+name+"? This PC stays signed in.","Account",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                    action.Enabled=false;status.Text="Signing out other devices...";
                     try{
                         dynamic data=await Task.Run(()=>HubRequest("unlink-others",new {confirm=true},key));
-                        if(!f.IsDisposed)status.Text="Other sessions revoked: "+(int)data["revoked"]+". Outstanding codes cancelled.";
-                    }catch{if(!f.IsDisposed)status.Text="Could not revoke sessions. Check your connection.";}
+                        if(!f.IsDisposed)status.Text="Other devices signed out: "+(int)data["revoked"]+".";
+                    }catch{if(!f.IsDisposed)status.Text="Could not sign out other devices. Check your connection and try again.";}
                     finally{if(!f.IsDisposed)action.Enabled=true;}
-                });
-                ServiceButton(action,"Unlink here",async(s,e)=>{
-                    if(MessageBox.Show(f,"Keep your history but stop sharing on this PC for "+name+"?","Unlink",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-                    action.Enabled=false;
-                    try{await Task.Run(()=>HubRequest("unlink",new {},key));
-                        Atomic(path+".skip",new byte[]{1});File.Delete(path+".dat");File.Delete(path+".guests");File.Delete(path+".solo");File.Delete(path+".achievements");if(!f.IsDisposed)f.Close();}
-                    catch{if(!f.IsDisposed){action.Enabled=true;status.Text="Could not unlink. Check your connection.";}}
                 });
             }
             box.Controls.Add(status);
             f.ShowDialog(owner);
-        }
-        }finally{gate.ReleaseMutex();}
         }
     }
     static void UpdateDialog(Form owner){
@@ -265,7 +157,7 @@ partial class Setup {
         using(var f=ServiceForm("Community Hub",1120,700)){
             f.MinimumSize=new Size(650,420);
             var tools=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(6)};
-            ServiceButton(tools,HubName==""?"My account":"Account  /  "+HubName,(s,e)=>AccountDialog(f,false));
+            ServiceButton(tools,HubName==""?"Account":"Account  /  "+HubName,(s,e)=>AccountDialog(f,false));
             ServiceButton(tools,"Updates",(s,e)=>UpdateDialog(f));
             ServiceButton(tools,"Open in browser",(s,e)=>Process.Start(new ProcessStartInfo(HubSite){UseShellExecute=true}));
             f.Controls.Add(tools);
