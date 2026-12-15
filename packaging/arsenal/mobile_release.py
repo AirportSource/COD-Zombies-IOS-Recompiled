@@ -76,6 +76,9 @@ def prepare(build):
     network.prepare(build)
     runtime.prepare(build)
     android10.extend(build)
+    import one_window_rules
+    f=build/'src/coop/one_window.h'
+    put(f,one_window_rules.apply(read(f)))
     hub10.android(build)
     perk11.mobile(build)
     launchMobile11.mobile(build)

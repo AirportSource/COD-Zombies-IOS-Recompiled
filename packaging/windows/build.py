@@ -107,6 +107,9 @@ def build():
             raise ValueError('Modified map patch '+name)
     player=host(cache).replace('RegisterClassA(&wc);', 'wc.hIcon=(HICON)LoadImageW(NULL,L"game.ico",IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE); RegisterClassA(&wc);')
     out('host.c',player)
+    # host.c includes challenge.h from its own directory before ARSENAL_WORK.
+    import one_window_rules
+    out('challenge.h',one_window_rules.apply((lab/'challenge.h').read_text(encoding='utf-8')))
     out('engine.c',engine())
     run(sys.executable,'-B','title_cache.py',cwd=theme)
     art=HERE.parent/'art/airfield.png'
