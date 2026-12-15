@@ -22,10 +22,13 @@ def write_archive(src, dest, entry, offset, updated):
     finally:check.close()
 
 
+DOTS={'ak74u2':(0,460,246,7),'mpllf':(3,320,-120,8),
+      'aug50m3':(0,606,-200,5),'epc':(0,500,-190,3),'phantom':(0,366,-490,2)}
+
 def dot(g,name,model,s):
     # The complete lens is a separate draw group. Replace it with a small
     # double-sided disc in bone space, leaving the housing and UVs intact.
-    slot,cy,z,r = {'ak74u2':(0,460,246,7),'mpllf':(3,320,-120,8)}[name]
+    slot,cy,z,r = DOTS[name]
     m=native.decode_model(model.body)
     n=max(m.face_materials)+1
     mats=list(struct.unpack_from('<%dI'%n,model.body,-4*n))
@@ -47,19 +50,24 @@ def dot(g,name,model,s):
     add('CIwTexture',mat.textures[0],native.build_texture(8,8,bytes([26,38,255,255])*64,tex))
     add('CIwMaterial',mats[slot],native.encode_material(mat))
     faces=[(t,k) for t,k in zip(m.triangles,m.face_materials) if k!=slot]
-    assert len(s.sets)==1 and s.sets[0].bones==[0]
-    by_id={i:v[0] for i,v,_ in s.sets[0].vertices}
-    pos=[by_id[j] for j in m.position_remap]
-    center=len(pos)
-    pos.append((0,cy,z))
+    # Expand UV seams without losing the source bone sets or blend weights.
+    owners={i:(st,v,w) for st in s.sets for i,v,w in st.vertices}
+    root=next(st for st in s.sets if st.bones==[0])
+    for st in s.sets:st.vertices=[]
+    for i,j in enumerate(m.position_remap):
+        st,v,w=owners[j]
+        st.vertices.append((i,v,w))
+    center=len(m.vertices)
+    cx=-1 if name=='aug50m3' else 0
+    pos=[(cx,cy,z)]
     for j in range(16):
         a=j*math.pi/8
-        pos.append((round(r*math.cos(a)),cy+round(r*math.sin(a)),z))
+        pos.append((cx+round(r*math.cos(a)),cy+round(r*math.sin(a)),z))
         t=(center,center+1+j,center+1+(j+1)%16)
         faces.extend([(t,slot),(t[::-1],slot)])
-    s.sets[0].vertices=[(i,[v],[1.]) for i,v in enumerate(pos)]
+    root.vertices.extend((center+i,[v],[1.]) for i,v in enumerate(pos))
     uv=m.uvs+[(.5,.5)]*17
-    vertices=m.vertices+[tuple(round(c/10) for c in v) for v in pos[center:]]
+    vertices=m.vertices+[tuple(round(c/10) for c in v) for v in pos]
     raw=native.build_model(vertices,uv,[t for t,k in faces],mats,[k for t,k in faces],
           flags=0x30000,uvs2=uv,colours=[(208,208,208,255)]*center+[(255,255,255,255)]*17)
     # Preserve the second block list (animation locators) from the ADS model.
@@ -67,7 +75,7 @@ def dot(g,name,model,s):
     loc=model.body[-tail-36:-tail+4]
     assert struct.unpack_from('<I',loc)[0]==2
     model.body=raw[:-tail]+loc+raw[-tail+4:]
-    assert len(native.decode_model(model.body).vertices)==len(pos)
+    assert len(native.decode_model(model.body).vertices)==len(vertices)
 
 def refine(name,p):
     """Shape the ADS silhouette in donor coordinates before skin quantization."""
@@ -109,7 +117,7 @@ def build(src,dest):
     pack.close()
     # Only local first-person slots. The separate _lod and _display skins
     # are used for remote players and display props.
-    idle={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19,20,21,22,23,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,47,48,49,50,51,52,53}
+    idle={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19,20,21,22,23,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57}
     for index,row in enumerate(json.loads((base/'order.json').read_text())):
         if index not in idle:continue
         ref=manifest[row['slug']]['models'][0]
@@ -148,8 +156,10 @@ def build(src,dest):
                 buf[b+14:b+14+size]=donor[a+14:a+14+size]
             model.body=bytes(buf)
             assert native.decode_model(model.body).triangles==m.triangles,name
-        if name in ('ak74u2','mpllf'):dot(g,name,model,s)
+        if name in DOTS:dot(g,name,model,s)
         skin.body=anim.encode_skin(s)
+    import pap_finish
+    pap_finish.apply(g)
     write_archive(src,dest,cv.PLAYER,offset,group.encode(g))
 
 if __name__=='__main__':build(Path(sys.argv[1]),Path(sys.argv[2]))

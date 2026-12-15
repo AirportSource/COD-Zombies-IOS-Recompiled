@@ -1,6 +1,6 @@
 """Compare the release catalogue with the previous converted archive."""
 from pathlib import Path
-import sys, hashlib, os, json
+import struct, sys, hashlib, os, json
 import zipfile
 from utils import anim, native, derbh, group, rec, h
 from convert import PLAYER
@@ -24,12 +24,43 @@ def verify(original, updated, release):
     order=Path(os.environ['ARSENAL_WORK']).parent/'arsenal9/order.json'
     names=[r['slug'] for r in json.loads(order.read_text())]
     assert len(set(names))==58 and 'skullcrusher' in names
-    # Golden skin and mesh digest from the approved 0.3.21 catalogue.
-    preserved=b''.join(rec(new,t)[h(n+'_ads')].body for n in irons+optics
-                       for t in ('CIwModel','CIwAnimSkin'))
-    assert hashlib.sha256(preserved).hexdigest()=='0a2cb9aa0bc54eadab960ca6aa127fdb3b5f7e5a5acf496ca50fd28f39617738'
+    # Material references can change, while geometry must match the approved rigs.
+    def geometry(name):
+        key=h(name+'_ads')
+        b=rec(new,'CIwModel')[key].body
+        count=1+max(native.decode_model(b).face_materials)
+        return b[:-4*count]+rec(new,'CIwAnimSkin')[key].body
+    preserved=b''.join(map(geometry,irons+optics))
+    assert hashlib.sha256(preserved).hexdigest()=='45e0bf079c45a7bc88f0da53d0fd358e842f45aab0a8f2ae663e79ed88f5cbb8'
+    optics+=('aug50m3','epc','phantom')
     expected={(h('CIwAnimSkin'),h(n+'_ads')) for n in names}
-    idle=set(range(18))|set(range(19,24))|set(range(30,46))|set(range(47,54))
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'packaging/arsenal'))
+    from pap_finish import ATLAS
+    assert set(ATLAS)==set(names[30:])
+    for name,atlas in ATLAS.items():
+        tex=h(f'pap_blue_{atlas:x}')
+        expected.add((h('CIwTexture'),tex))
+        original=before[h('CIwTexture'),atlas]
+        painted=after[h('CIwTexture'),tex]
+        assert original[:95]==painted[:95] and len(original)==len(painted) and original!=painted
+        for suffix in ('','_ads'):
+            key=h(name+suffix)
+            expected.add((h('CIwModel'),key))
+            def slots(data):
+                b=data[h('CIwModel'),key]
+                n=1+max(native.decode_model(b).face_materials)
+                return struct.unpack_from(f'<{n}I',b,-4*n)
+            found=False
+            for src,dst in zip(slots(before),slots(after),strict=True):
+                if native.decode_material(before[h('CIwMaterial'),src]).textures[0]==atlas:
+                    assert dst==h(f'pap_m_{src:x}')
+                    expected.add((h('CIwMaterial'),dst))
+                    assert native.decode_material(after[h('CIwMaterial'),dst]).textures[0]==tex
+                    found=True
+                elif dst!=src:
+                    assert suffix and name in optics and dst==h(name+'_ads_emit')
+            assert found,name
+    idle=set(range(18))|set(range(19,24))|set(range(30,58))
     for i in idle:
         key=h(names[i])
         expected.add((h('CIwAnimSkin'),key))
@@ -58,14 +89,14 @@ def verify(original, updated, release):
         ids=[i for st in skin.sets for i,_,_ in st.vertices]
         assert sorted(ids)==sorted(set(model.position_remap))
         if name in optics:
-            points=[p[0] for _,p,_ in skin.sets[0].vertices[-17:]]
-            assert points[0]=={'ak74u2':(0,460,246),'mpllf':(0,320,-120)}[name]
+            points=[p[0] for _,p,_ in next(st for st in skin.sets if st.bones==[0]).vertices[-17:]]
+            assert points[0]=={'ak74u2':(0,460,246),'mpllf':(0,320,-120),'aug50m3':(-1,606,-200),'epc':(0,500,-190),'phantom':(0,366,-490)}[name]
             assert all(tuple(x+y for x,y in zip(points[i],points[i+8]))==tuple(2*x for x in points[0]) for i in range(1,9))
     for arch in ['ARM32','ARM64']:
         with zipfile.ZipFile(release/f'COD-Zombies-Recompiled-Android-{arch}.apk') as z:
             assert not any('ads-' in f for f in z.namelist())
             assert b'AdsArt' not in z.read('classes.dex')
-    print('PASS 46 local idle skins, unchanged remote and display models, 58 ADS skins, 10 restored meshes, five approved models unchanged, no Android overlay')
+    print('PASS 28 PaP finishes, 51 local idle skins, unchanged remote and display models, 58 ADS skins, 10 restored meshes, five approved geometries unchanged, no Android overlay')
 
 if __name__=='__main__':
     verify(*map(Path,sys.argv[1:]))

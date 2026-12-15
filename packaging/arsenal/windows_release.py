@@ -31,7 +31,7 @@ def host(cache):
         s=s.replace(old,new)
     # Keep the runtime catalogue check in sync with the skinned ADS meshes.
     edit("bcf10d0a7a79c1bfad682848595d4d49a994e82d5a77aa34a75374692a0dc04f",
-         "26f871132e0be9458ecf3457a91bcf78d8e87682079a213cbd1df823cf2b1109")
+         "77cbd1adb3f8ed60c1d545bc658ee257aa53db5783c7d165e23163c1f24058ae")
     edit('#include "profiles.h"',weapon_speed.even((bank/"profiles.h").read_text(encoding="utf-8")))
     # Community Hub and Updates run in the setup EXE. When it reports that an
     # update has started (exit code 10), close this launcher so only the new

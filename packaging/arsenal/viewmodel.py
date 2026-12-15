@@ -7,6 +7,10 @@ static void ar_center(float *tx,float *ty,int pass){
     if(pass==2)*tx=*ty=0;
     float x=0,y=0;
     switch(ar_index){
+    case 33:x=-.013f;y=-.012f;break;
+    case 35:y=-.013f;break;
+    case 49:y=-.040f;break;
+    case 51:y=-.030f;break;
     case 0:case 30:x=-.00625f;break;
     case 16:case 45:x=-.009375f;break;
     case 17:case 48:y=-.006f;break;
@@ -28,6 +32,8 @@ static int ar_idle(float *v,unsigned count){
         zoom=1.34f;x=.085f;break;
     case 30:case 38:case 43:
         zoom=1.09f;x=0;break;
+    case 46:case 54:case 55:case 56:case 57:
+        zoom=1.13f;x=.038f;break;
     case 1:case 47:
         zoom=1.29f;x=.081f;break;
     case 3:case 13:case 32:case 42:
