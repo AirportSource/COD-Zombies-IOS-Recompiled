@@ -265,11 +265,16 @@ static void solo_tools(u32 player,int networked,int in_level,int flags){
         if(rd(score)==0x2a4da0&&rd(score+24)==e&&rd(score+28)<=99989999)
             word(score+28)+=10000;
     }
-    int choice=(flags>>2)&3;
+    unsigned choice=(unsigned)flags>>2;
     if(choice){
         static const u32 items[4]={0,0x18ea84db,0xda10dd7d,0x7c9ab826};
+        u32 item=choice<4?items[choice]:0;
+#ifdef SOLO_BO_ITEM
+        if(choice>=4)item=SOLO_BO_ITEM(choice-4);
+#endif
+        if(!item)return;
         u32 inventory=rd(e+0xac);
         if(rd(inventory)==0x2a268c&&rd(inventory+0x84)==e&&!(rd(player+0xe4)&255))
-            invoke(0xfdd34,inventory,items[choice],UINT32_MAX,0);
+            invoke(0xfdd34,inventory,item,UINT32_MAX,0);
     }
 }

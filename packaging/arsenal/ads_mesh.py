@@ -1,4 +1,4 @@
-"""Rebuild five skinned first-person ADS models from the high-resolution stage."""
+"""Rebuild skinned first-person ADS models from the high-resolution stage."""
 from utils import anim, native, derbh, group, rec, h, tab
 from pathlib import Path
 import convert as cv
@@ -77,7 +77,7 @@ def refine(name,p):
         if abs(x)<=25 and z<160 and y>=746:
             x*=1.17
             y=768+(y-768)*1.17
-    if name=='m16':
+    if name in ('m16','skullcrusher'):
         if abs(x)<29 and -8<=z<=18 and y>=813:
             x=(x+1)*1.28
             y=848+(y-841)*1.28
@@ -108,18 +108,31 @@ def build(src,dest):
     g=group.parse(pack.read(cv.PLAYER))
     pack.close()
     # Restrict edits to the ADS variant. Other animations and LODs stay intact.
-    for name in ['m16','commando','famas','ak74u2','mpllf']:
+    for row in json.loads((base/'order.json').read_text()):
+        name=row['slug']
         key=h(name+'_ads')
         ref=manifest[name]['models'][1]
-        m=native.decode_model(items[int(ref['source'],16)].body)
+        donor=items[int(ref['source'],16)].body
+        m=native.decode_model(donor)
         model=rec(g,'CIwModel')[key]
         skin=rec(g,'CIwAnimSkin')[key]
         s=anim.decode_skin(skin.body)
         root=next(st for st in s.sets if st.bones==[0])
         for i,v,_ in root.vertices:
             orig=m.vertices[i]
-            assert tuple(round(x/16)*10 for x in orig)==v[0]
-            v[0]=refine(name,orig)
+            # Retain any local bind offset baked into the converted skin.
+            v[0]=tuple(b+fine-round(x/16)*10 for b,fine,x in zip(v[0],refine(name,orig),orig))
+        # Restore faces collapsed by the low precision converter.
+        old=native.decode_model(model.body)
+        if len(old.triangles)<len(m.triangles):
+            assert len(old.vertices)==len(m.vertices),name
+            buf=bytearray(model.body)
+            for a,b in zip(native._blocks(donor,native._TRIS),native._blocks(model.body,native._TRIS),strict=True):
+                assert donor[a+6:a+12]==buf[b+6:b+12],name
+                size=2*struct.unpack_from('<H',donor,a+6)[0]
+                buf[b+14:b+14+size]=donor[a+14:a+14+size]
+            model.body=bytes(buf)
+            assert native.decode_model(model.body).triangles==m.triangles,name
         if name in ('ak74u2','mpllf'):dot(g,name,model,s)
         skin.body=anim.encode_skin(s)
     write_archive(src,dest,cv.PLAYER,offset,group.encode(g))
