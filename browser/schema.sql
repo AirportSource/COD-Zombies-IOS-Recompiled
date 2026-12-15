@@ -4,7 +4,10 @@ CREATE SCHEMA hub;
 CREATE TABLE hub.player (
   id uuid PRIMARY KEY,
   name text NOT NULL CHECK (name ~ '^[A-Za-z0-9_-]{2,30}$'),
-  listed boolean NOT NULL DEFAULT false
+  listed boolean NOT NULL DEFAULT false,
+  password_hash text,
+  share boolean NOT NULL DEFAULT false,
+  consented timestamptz
 );
 CREATE UNIQUE INDEX player_display_name ON hub.player (lower(name));
 CREATE TABLE hub.match (

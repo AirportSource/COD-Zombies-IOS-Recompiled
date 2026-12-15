@@ -1,6 +1,6 @@
 import {catalogue} from './achievements.mjs';
 const validAchievements=new Set(catalogue.map(a=>a.id));
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:crypto';
 
 export class RequestError extends Error {
   constructor(status,message){super(message);this.status=status}
@@ -12,6 +12,8 @@ export const digest=value=>createHash('sha256').update(value).digest('hex');
 const fresh=()=>randomBytes(32).toString('base64url');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const validName=/^[a-zA-Z0-9_-]{2,30}$/;
+const accountName=/^[A-Za-z0-9_-]{6,12}$/;
+const accountPassword=/^[\x21-\x7e]{6,12}$/;
 const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 function fields(body,keys){
   requireThat(body&&Object.getPrototypeOf(body)===Object.prototype&&Object.keys(body).every(k=>keys.includes(k)));
@@ -101,6 +103,91 @@ async function enroll(tx,b){
   await tx.query('INSERT INTO hub.device(id,player_id,platform,token_hash) VALUES($1,$2,$3,$4)',
     [randomUUID(),player.id,b.platform,digest(token)]);
   return {token,name:player.name,listed:player.listed};
+}
+// Account passwords: scrypt$N$r$p$salt$hash. Never logged, never returned.
+const SCRYPT=[16384,8,1];
+const derive=(password,salt,[N,r,p]=SCRYPT)=>new Promise((ok,fail)=>
+  scrypt(password,salt,32,{N,r,p,maxmem:64*1024*1024},(e,key)=>e?fail(e):ok(key)));
+async function hashPassword(password){
+  const salt=randomBytes(16);
+  return ['scrypt',...SCRYPT,salt.toString('base64'),(await derive(password,salt)).toString('base64')].join('$');
+}
+const dummyHash=hashPassword('dummy-password');
+async function verifyPassword(password,stored){
+  const parts=typeof stored==='string'?stored.split('$'):[];
+  if(parts.length!==6||parts[0]!=='scrypt'||!/^[1-9]\d*$/.test(parts[1]+parts[2]+parts[3])){
+    await derive(password,randomBytes(16));return false;
+  }
+  const salt=Buffer.from(parts[4],'base64'),want=Buffer.from(parts[5],'base64');
+  const got=await derive(password,salt,[Number(parts[1]),Number(parts[2]),Number(parts[3])]);
+  return want.length===got.length&&timingSafeEqual(want,got);
+}
+// Per-name failure throttle: 10 failures in 15 minutes. Held in memory.
+const failures=new Map();
+function throttled(name){
+  const key=name.toLowerCase(),now=Date.now(),f=failures.get(key);
+  if(f&&now>=f.end)failures.delete(key);
+  requireThat(!(failures.get(key)?.count>=10),429,'Retry later');
+}
+function failed(name){
+  const key=name.toLowerCase(),now=Date.now();
+  if(failures.size>=10000)for(const [k,f] of failures)if(now>=f.end)failures.delete(k);
+  if(failures.size>=10000&&!failures.has(key))return;
+  const f=failures.get(key);
+  if(f&&now<f.end)f.count++;else failures.set(key,{count:1,end:now+15*60*1000});
+}
+async function issueDevice(tx,playerId,platform){
+  const token=fresh();
+  const id=randomUUID();
+  await tx.query('INSERT INTO hub.device(id,player_id,platform,token_hash) VALUES($1,$2,$3,$4)',
+    [id,playerId,platform,digest(token)]);
+  return {token,id};
+}
+async function createAccount(tx,b){
+  fields(b,['name','password','platform','share']);
+  requireThat(typeof b.name==='string'&&accountName.test(b.name));
+  requireThat(typeof b.password==='string'&&accountPassword.test(b.password));
+  requireThat(['windows','arm32','arm64'].includes(b.platform)&&typeof b.share==='boolean');
+  const hash=await hashPassword(b.password);
+  const player=await one(tx,'INSERT INTO hub.player(id,name,listed,password_hash,share,consented) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT DO NOTHING RETURNING id,name,share',
+    [randomUUID(),b.name,b.share,hash,b.share]);
+  requireThat(player,409,'Name taken');
+  const dev=await issueDevice(tx,player.id,b.platform);
+  if(b.share)await tx.query('INSERT INTO hub.achievement_link(device_id) VALUES($1) ON CONFLICT DO NOTHING',[dev.id]);
+  return {token:dev.token,name:player.name,share:player.share};
+}
+async function login(tx,b){
+  fields(b,['name','password','platform']);
+  requireThat(typeof b.name==='string'&&validName.test(b.name));
+  requireThat(typeof b.password==='string'&&accountPassword.test(b.password));
+  requireThat(['windows','arm32','arm64'].includes(b.platform));
+  throttled(b.name);
+  const player=await one(tx,'SELECT id,name,share,password_hash FROM hub.player WHERE lower(name)=lower($1) FOR UPDATE',[b.name]);
+  if(player&&!player.password_hash)throw new RequestError(403,'Set a password from a linked device');
+  const ok=await verifyPassword(b.password,player?.password_hash??await dummyHash);
+  if(!player||!ok){
+    failed(b.name);
+    // Commit nothing, but report as a normal rejection.
+    throw new RequestError(401,'Wrong name or password');
+  }
+  const dev=await issueDevice(tx,player.id,b.platform);
+  if(player.share)await tx.query('INSERT INTO hub.achievement_link(device_id) VALUES($1) ON CONFLICT DO NOTHING',[dev.id]);
+  return {token:dev.token,name:player.name,share:player.share};
+}
+async function setPassword(tx,dev,b){
+  fields(b,['password','current']);
+  requireThat(typeof b.password==='string'&&accountPassword.test(b.password));
+  const p=await one(tx,'SELECT name,password_hash FROM hub.player WHERE id=$1 FOR UPDATE',[dev.player_id]);
+  if(p.password_hash){
+    requireThat(typeof b.current==='string'&&accountPassword.test(b.current),403,'Wrong current password');
+    throttled(p.name);
+    if(!await verifyPassword(b.current,p.password_hash)){
+      failed(p.name);
+      throw new RequestError(403,'Wrong current password');
+    }
+  }else requireThat(b.current===undefined);
+  await tx.query('UPDATE hub.player SET password_hash=$1 WHERE id=$2',[await hashPassword(b.password),dev.player_id]);
+  return {ok:true};
 }
 async function transfer(tx,dev,b){
   fields(b,['format']);
@@ -252,15 +339,18 @@ async function uploadAchievements(tx,dev,b){
     [dev.id,ids]);
   return {stored:true};
 }
-export const paths=new Set(['/api/achievements','/api/unlink-others','/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
+export const paths=new Set(['/api/achievements','/api/unlink-others','/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/account/create','/api/account/login','/api/account/password','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
 export async function submit(db,path,b,header){
   requireThat(paths.has(path),404,'Unknown path');
   return db.transaction(async tx=>{
     if(path==='/api/enroll')return enroll(tx,b);
     if(path==='/api/link')return link(tx,b);
+    if(path==='/api/account/create')return createAccount(tx,b);
+    if(path==='/api/account/login')return login(tx,b);
     requireThat(/^Bearer [\w-]{43}$/.test(header||''),401,'Device token required');
     const dev=await one(tx,'SELECT id,player_id FROM hub.device WHERE token_hash=$1 AND revoked IS NULL FOR UPDATE',[digest(header.slice(7))]);
     requireThat(dev,401,'Invalid device');
+    if(path==='/api/account/password')return setPassword(tx,dev,b);
     if(path==='/api/transfer')return transfer(tx,dev,b);
     if(path==='/api/unlink-others'){
       fields(b,['confirm']);requireThat(b.confirm===true);
@@ -276,7 +366,7 @@ export async function submit(db,path,b,header){
     }
     if(path==='/api/me'){
       fields(b,[]);
-      const player=await one(tx,'SELECT name,listed FROM hub.player WHERE id=$1',[dev.player_id]);
+      const player=await one(tx,'SELECT name,listed,share,password_hash IS NOT NULL AS "hasPassword" FROM hub.player WHERE id=$1',[dev.player_id]);
       const current=await one(tx,"SELECT id,request_id AS session,seq,state FROM hub.match WHERE device_id=$1 AND source='reported' AND state IN ('waiting','playing') AND last_seen>now()-interval '45 seconds'",[dev.id]);
       const sharing=await one(tx,'SELECT 1 FROM hub.achievement_link WHERE device_id=$1',[dev.id]);
       return {...player,achievements:!!sharing,current:current??null};
