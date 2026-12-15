@@ -1,5 +1,7 @@
 """Shared first-person animation for the three clients."""
 
+import recoil
+
 ANIMATION = """
 // Projected offsets for the imported rigs. Leave the existing optical
 // profiles alone. The engine varies the near depth range with projection.
@@ -60,22 +62,7 @@ static int ar_idle(float *v,unsigned count){
     }
     return 1;
 }
-static float ar_kick;
-static unsigned ar_kick_age=300;
-static float ar_kick_curve(u32 id,unsigned age){
-    float peak;
-    switch(id){
-    case 0x7a2c29b0u: case 0xe3995644u: peak=.031f;break;
-    case 0x7c95674eu: case 0x06ffa259u: peak=.024f;break;
-    case 0x15efc547u: case 0x0f3d080cu: peak=.081f;break;
-    default:return 0.f;
-    }
-    unsigned duration=peak>.05f?255:174;
-    if(age>=duration)return 0.f;
-    float t=age<36?age/36.f:(duration-age)/(duration-36.f);
-    return peak*t*t*(3.f-2.f*t);
-}
-"""
+""" + recoil.ANIMATION
 
 def apply(src, mobile=False):
     start='static void ar_observe(u32 item,u32 previous,unsigned dt){'
@@ -96,21 +83,23 @@ def apply(src, mobile=False):
         ('ar_run=fmaxf(0,fminf(1,ar_run+',f"""if(ar_index<0)idle_weight=0;
         else idle_weight=fmaxf(0.f,fminf(1.f,idle_weight+(state==0?1.f:-1.f)*{dt}/135.f));
         ar_run=fmaxf(0,fminf(1,ar_run+"""),
-        (start,ANIMATION+start),
-        (guard,"""if(!p||!item||item!=ar_last_item)ar_kick_age=300;
-    else if(previous==ar_loaded+1)ar_kick_age=0;
-    else if(ar_kick_age<300)ar_kick_age+=dt;
-    ar_kick=p?ar_kick_curve(p->hash,ar_kick_age):0.f;
-    """+guard),
+        (start,('' if mobile else 'static u32 rd(u32 p);\n')+ANIMATION+start),
+        ('ar_last_item=0;', 'ar_last_item=0;ar_reset_kick();'),
+        (guard,'ar_recoil_tick(item,previous,dt);\n    '+guard),
         ('if(ar_blend<=0.f)return;', 'ar_idle(v,count);if(ar_blend<=0.f&&!ar_kick)return;'),
-        ('ty=e->ty*ar_blend;', 'ty=e->ty*ar_blend;ar_center(&tx,&ty,ar_near);ty-=ar_kick;')]
+        ('ty=e->ty*ar_blend;', 'ty=e->ty*ar_blend;ar_center(&tx,&ty,ar_near);tx+=ar_side;ty-=ar_kick;')]
     if mobile:
         changes.append(('if(ar_blend<=0&&(e->hash','if(!idle_weight&&!ar_kick&&ar_blend<=0&&(e->hash'))
         changes.extend([
+            ('if(ar_index<0)return;', 'if(ar_index<0){ar_stock_kick(v,count);return;}'),
+            ('if(i<0||!mule.visible)return 0;', 'if(!mule.visible||(i<0&&!ar_kick))return 0;'),
+            ('const ArsenalEntry *e=ar_list+i;', 'const ArsenalEntry *e=i<0?NULL:ar_list+i;'),
             ('int ar_matrix(float *m){','int ar_matrix(float *m,int ar_near){'),
             ('ar_transform(float *v,unsigned count)','ar_transform(float *v,unsigned count,int ar_near)'),
             ('ar_transform(pts,4);','ar_transform(pts,4,ar_near);')])
     else:
+        changes.append(('if(!ar_near||ar_index<0)return;',
+                        'if(!ar_near)return;if(ar_index<0){ar_stock_kick(v,count);return;}'))
         changes.append(('ar_near=lo==0&&hi>.832&&hi<.835;',
                         'ar_near=lo==0&&hi>.832&&hi<.835?1:(lo==0&&hi>.70&&hi<.96?2:0);'))
     for old,new in changes:
