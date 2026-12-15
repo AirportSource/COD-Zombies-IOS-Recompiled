@@ -2,11 +2,11 @@
 
 An unofficial, non-commercial project for the iOS 1.5.0 release.
 
-**[v0.3.21 · New aiming sights](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.21)**
+**[v0.3.22 · Weapon finishes and One Window runners](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/tag/v0.3.22)**
 
-[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.21/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.21/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.21/COD-Zombies-Recompiled-Android-ARM32.apk)
+[Windows x64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.22/COD-Zombies-Recompiled-Windows-x64.exe) · [Android ARM64](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.22/COD-Zombies-Recompiled-Android-ARM64.apk) · [Android ARM32](https://github.com/AirportSource/COD-Zombies-IOS-Recompiled/releases/download/v0.3.22/COD-Zombies-Recompiled-Android-ARM32.apk)
 
-**Already playing v0.3.20?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
+**Already playing v0.3.21?** Open **Updates → Check Now**. Once the download is ready, select **Install Update**. Confirm the system prompt and reopen the same app. Keep your current installation and Android architecture. The update reuses your verified import and retains your stable profile and settings.
 
 **Base Game** opens the original main menu with the original maps. Use **Play Solo** or **Host Online** for the selected launcher map. The Server Browser lists compatible rooms across all five maps. Joining loads the host’s map. Hosts can see the roster and kick guests in the waiting lobby.
 
@@ -61,7 +61,7 @@ The [integration modules](src) and [Arsenal build stages](packaging/arsenal) use
 
 ## Notice
 
-This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.21 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
+This project is independent of Activision and Apple. Trademarks and original game content belong to their respective owners. Stable v0.3.22 requires an original import and includes additional content, audio, artwork and map patches. No game license is provided. Only use files you are authorized to use. Do not redistribute imported files or generated builds. Third-party online services may change or become unavailable.
 
 Provided as is, without warranties. To the fullest extent permitted by law, contributors disclaim liability for loss or damage arising from use. Mandatory rights remain unaffected.
 
