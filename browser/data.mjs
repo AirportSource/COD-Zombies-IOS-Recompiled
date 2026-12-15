@@ -17,6 +17,9 @@ export async function connect(mode, role='read', env=process.env) {
     if(!(await db.query("SELECT to_regclass('hub.public_achievements') AS t")).rows[0].t){
       await db.exec(await readFile(new URL('operations.sql',import.meta.url),'utf8'));
     }
+    if(!(await db.query("SELECT to_regclass('hub.account_unlock') AS t")).rows[0].t){
+      await db.exec(await readFile(new URL('account-achievements.sql',import.meta.url),'utf8'));
+    }
     if(mode==='demo')await seed(db);
     return db;
   }
@@ -28,7 +31,7 @@ export async function connect(mode, role='read', env=process.env) {
   pool.on('error',()=>console.error('Database connection lost'));
   try{
     await pool.query(role==='read'?'SELECT name FROM hub.records LIMIT 0':'SELECT id FROM hub.device LIMIT 0');
-    await pool.query(role==='read'?'SELECT a.name FROM hub.public_achievements a,hub.listings,hub.public_progress LIMIT 0':'SELECT p.device_id FROM hub.progress p,hub.achievement_link LIMIT 0');
+    await pool.query(role==='read'?'SELECT a.name FROM hub.public_achievements a,hub.listings,hub.public_progress LIMIT 0':'SELECT p.device_id FROM hub.progress p,hub.achievement_link,hub.account_unlock LIMIT 0');
     const priv=await pool.query("SELECT has_table_privilege('hub.device','SELECT') AS secrets,has_schema_privilege('hub','CREATE') AS ddl,has_table_privilege('hub.match','DELETE') AS destructive,has_column_privilege('hub.match','source','UPDATE') AS adjudicate,has_table_privilege('hub.match','SELECT') AS games,has_column_privilege('hub.match','state','UPDATE') AS reports");
     const p=priv.rows[0];
     if(p.ddl||p.destructive||p.adjudicate||(role==='read'?(p.secrets||p.games):(!p.reports||!p.secrets)))throw Error('Use restricted hub roles');
@@ -82,6 +85,10 @@ async function seed(db) {
       SELECT $1,i,now()-CASE WHEN i IN (8,9,11,15,18,21,22,23,24) THEN interval '35 days'
         ELSE (i%14)*interval '1 day' END
       FROM unnest(ARRAY[8,9,11,15,18,21,22,23,24,25,29,48,68,70,72,76,77,80,81]) i`,[example]);
+    await tx.query("INSERT INTO hub.account_achievements VALUES ($1,now()-interval '35 days')",[ids[1]]);
+    await tx.query(`INSERT INTO hub.account_unlock(player_id,achievement,observed,imported)
+      SELECT $2,u.achievement,u.observed,u.observed=a.started FROM hub.unlock u
+      JOIN hub.achievement_link a ON a.device_id=u.device_id WHERE u.device_id=$1`,[example,ids[1]]);
     await add(3,'playing',[1,6,9,13],24,1966);
     await add(0,'waiting',[4,11],0,92);
     await add(2,'playing',[7,3,10],16,1088);

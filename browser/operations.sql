@@ -1,4 +1,5 @@
 -- Apply after reporting.sql, before roles.sql on a fresh instance.
+-- Reapplying this file resets hub.public_achievements: apply account-achievements.sql after it.
 -- Existing instances may apply this migration while running the previous API.
 BEGIN;
 SELECT pg_advisory_xact_lock(208332036);

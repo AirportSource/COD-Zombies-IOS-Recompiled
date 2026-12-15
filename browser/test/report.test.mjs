@@ -298,19 +298,40 @@ export async function achievementChecks(owner,reader,writer){
  assert.equal((await profile()).entries.filter(x=>x.seen).length,20);
  await call('profile',{listed:false},a);
  await assert.rejects(profile(),{status:404});
- await enable(b,false);assert.deepEqual(await profile(),first);
+ // Achievements belong to the account: b's unlock stays when b stops sharing.
+ const both=(await enable(b,false),await profile());
+ assert.equal(both.entries.filter(x=>x.seen).length,20);
+ // Turning sharing off on the last sharing device withdraws consent.
  await enable(a,false);assert.equal(await profile(),null);
  await assert.rejects(send(old),{status:403});
  await enable(a);await send([]);assert.equal((await profile()).entries.filter(x=>x.seen).length,0);
  await owner.query("UPDATE hub.achievement_link SET started=now()-interval '2 days' WHERE device_id IN (SELECT d.id FROM hub.device d JOIN hub.player p ON p.id=d.player_id WHERE p.name=$1)",[name]);
+ await owner.query("UPDATE hub.account_achievements SET started=now()-interval '2 days' WHERE player_id=(SELECT id FROM hub.player WHERE name=$1)",[name]);
  await send(first.entries.map(x=>x.id));const full=await profile();
  assert.ok(full.finished);assert.equal(full.minutes,2880);
  await send([]);assert.deepEqual(await profile(),full);
  await enable(b);await send(first.entries.map(x=>x.id),b);
- await call('unlink',{},a);
- const imported=await profile();assert.ok(imported.finished);assert.equal(imported.minutes,null);
- await call('unlink',{},b);assert.equal(await profile(),null);
+ // Signing devices out keeps the account's achievements and their dates.
+ await call('unlink',{},a);assert.deepEqual(await profile(),full);
+ await call('unlink',{},b);assert.deepEqual(await profile(),full);
  await erase(owner,name);
+ assert.equal((await owner.query('SELECT count(*)::int AS n FROM hub.account_achievements')).rows[0].n,0);
+ // Cross-platform: earned on Windows, signed out, signed in on Android.
+ const account={name:'Merge_01',password:'pw-merge1'};
+ const page=async()=> (await directoryPage(reader,'postgres','/api/player',{player:account.name})).achievements;
+ const seen=async()=>(await page()).entries.filter(x=>x.seen).map(x=>x.id).sort((x,y)=>x-y);
+ const pc=(await call('account/create',{...account,platform:'windows',share:true})).token;
+ await call('achievements',{ids:[8,9]},pc);await call('achievements',{ids:[8,9,10]},pc);
+ assert.deepEqual(await seen(),[8,9,10]);
+ await call('unlink',{},pc);assert.deepEqual(await seen(),[8,9,10]);
+ const phone=(await call('account/login',{...account,platform:'arm64'})).token;
+ await call('achievements',{ids:[9,11]},phone);
+ const merged=(await page()).entries.filter(x=>x.seen);
+ assert.deepEqual(merged.map(x=>x.id).sort((x,y)=>x-y),[8,9,10,11]);
+ assert.deepEqual(merged.filter(x=>x.imported).map(x=>x.id).sort((x,y)=>x-y),[8,9,11]);
+ // The phone is now the only sharing device: turning sharing off withdraws.
+ await call('profile',{listed:true,achievements:false},phone);assert.equal(await page(),null);
+ await erase(owner,account.name);
 }
 if(!process.env.HUB_INTEGRATION)test('Achievement import, timestamps, merging, consent and erasure',async()=>{
  const db=await connect('local','write',{});

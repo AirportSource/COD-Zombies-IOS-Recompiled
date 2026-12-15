@@ -103,12 +103,15 @@ final class AccountFlow {
         boolean verified=flags!=0&&!code.isEmpty();
         if("Profile validated".equals(text)&&verified&&name.equals(code)){success();return;}
         if(text.startsWith("Menu not found")){finish("The game's Online menu did not respond. Try again.");return;}
+        // The game names the reason when it signs in with its own calls.
+        boolean wrongPassword=text.endsWith(": wrong password"),taken=text.endsWith(": name taken"),
+                refused=text.endsWith(": name refused");
         boolean silent=text.startsWith("No answer");
-        if(!retried&&op==CREATE&&(silent||text.startsWith("Registration not verified"))){
+        if(!retried&&op==CREATE&&!refused&&(silent||text.startsWith("Registration not verified"))){
             // The service can confirm a new account late: sign in with it once.
             retried=true;send(SIGN_IN,"Account created. Signing in…");return;
         }
-        if(!retried&&op==SIGN_IN&&!hubMissing&&(silent||text.startsWith("Sign-in failed"))){
+        if(!retried&&op==SIGN_IN&&!hubMissing&&!wrongPassword&&(silent||text.startsWith("Sign-in failed"))){
             // The Hub accepted this name and password, so set up the game's
             // Online profile for it (for example after an earlier failed creation).
             retried=true;send(CREATE,"Setting up the game's Online profile…");return;
@@ -116,8 +119,12 @@ final class AccountFlow {
         if("Profile validated".equals(text)&&verified)
             finish("The game signed in as "+code+" instead of "+name+". Try again.");
         else if(silent)finish(NO_ANSWER);
+        else if(refused)finish(hubLinked?"the game's Online service refused this name. Choose another name.":
+                               "The game's Online service refused this name. Choose another name.");
+        else if(wrongPassword&&!hubMissing)finish(hubLinked?"the game's Online service has "+name+" with a different password.":
+                               "The game's Online service has "+name+" with a different password.");
         else if(hubMissing)finish(AccountClient.message(AccountClient.WRONG));
-        else if(hubLinked)finish(op==CREATE?"the game's Online service did not accept this name. It may already be used there.":
+        else if(hubLinked)finish(op==CREATE||taken?"the game's Online service did not accept this name. It may already be used there.":
                                  "the game's Online service did not accept this name and password.");
         else if(op==CREATE)finish("Your Hub account "+name+" is ready, but the game's Online service did not accept it. Sign in with the same name and password to try again, or choose another name.");
         else finish("The game's Online service did not accept this name and password.");

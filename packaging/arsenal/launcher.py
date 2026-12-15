@@ -126,7 +126,9 @@ def desktop_profile(s):
     }
 '''+t
     t=t.replace('!verified||!online_channel_ready()||','!verified||(!account.creating&&!online_channel_ready())||')
-    return s[:i]+t+s[j:]
+    # Sign in and create with the game's own calls when they are available.
+    from game_account import windows
+    return windows(s[:i]+t+s[j:])
 
 def mobile_profile(s):
     # 1 edits a profile, 2 reconnects, 3 cancels, 4 registers. Keep input
@@ -235,11 +237,12 @@ def mobile_bounded(s):
             if(now-since>=14000)goto silent;
             return 1;
         }''')
-    return once(s,'''denied:
+    from game_account import android
+    return android(once(s,'''denied:
     *step=13;settle=0;''','''silent:
     // Close the waiting dialog with its Back button, then return to the menu.
     tap_menu(frame+1,48,295);*next=now+450;
     *step=13;settle=0;
     ar_profile_message("No answer");return 1;
 denied:
-    *step=13;settle=0;''')
+    *step=13;settle=0;'''))

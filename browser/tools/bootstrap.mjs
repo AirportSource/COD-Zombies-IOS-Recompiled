@@ -31,7 +31,7 @@ async function bootstrap(){
       EXISTS(SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace) AS objects`);
     if(db.name!==name||db.occupied||db.objects)throw Error();
     file=await open(dest,'wx',0o600);
-    for(const part of ['schema','reporting','operations','roles']){
+    for(const part of ['schema','reporting','operations','account-achievements','roles']){
       const sql=await readFile(new URL('../'+part+'.sql',import.meta.url),'utf8');
       if(!/^BEGIN;$/m.test(sql)||!sql.trimEnd().endsWith('COMMIT;'))throw Error();
       await client.query(sql.replace(/^BEGIN;$/m,'').replace(/COMMIT;\s*$/,''));

@@ -336,15 +336,105 @@ def native(build):
     assert 'goto denied' in flow and 'goto silent' in flow and '*step=99;codz_room_status(3,' not in flow
     with tempfile.TemporaryDirectory() as temp:
         path=Path(temp)/'restart.c'
-        path.write_text(HARNESS+flow+REPLAY,encoding='utf-8')
+        # The service is not enabled here (0xa163d5 reads 0): only the menus run.
+        stubs='static void *span(u32 p,int n){return &zero;}\nstatic u32 invoke(u32 pc,u32 a,u32 b,u32 d,u32 e){abort();}\n'
+        stubs+='const char *codz_read_string(const char *initial,int password){abort();}\n'
+        path.write_text(HARNESS+stubs+flow+REPLAY,encoding='utf-8')
         exe=path.with_suffix('.exe')
         subprocess.run([os.environ.get('CC','clang'),'-std=c17','-Wno-everything',path,'-o',exe],check=True)
         subprocess.run([exe],check=True)
     print('PASS native profile flow restarts for every request, signs out first, waits for late confirmation, aborts,')
     print('     bounds every wait (no answer, menu not found) and accepts an already signed-in profile')
 
+# The same flow with the game's Online service enabled: the Account tab signs
+# in and creates with the game's own calls (packaging/arsenal/game_account.py).
+# A scripted service answers them; nothing taps the profile screens.
+DIRECT_HARNESS=HARNESS.replace('#define ACCESS(t,p) (*(','#define ACCESS(t,p) (*((p)==0xa163d5?(t*)&online:')+r"""
+static uint8_t online;
+static char secret[40],copy[40],scratch[40];
+static void *span(u32 p,int n){return p==1+0x2d5?(void*)who:p==1+0x2b5?(void*)secret:p==1+0x2f8?(void*)copy:(void*)scratch;}
+static int create_busy,create_ok,create_err,creates,login_busy,login_ok,login_err,logins,saves;
+static u32 invoke(u32 pc,u32 a,u32 b,u32 d,u32 e){
+    switch(pc){
+    case 0x21fc00:creates++;assert(!strcmp(span(a,32),"second2")&&!strcmp(span(b,32),"pw-direct"));return 1;
+    case 0x220058:return create_busy>0?create_busy--:0;
+    case 0x21fde4:return create_ok;
+    case 0x21fe88:return create_err;
+    case 0x2200c4:logins++;assert(!strcmp(span(a,32),"second2")&&!strcmp(span(b,32),"pw-direct")&&d==1);return 1;
+    case 0x21fe44:return login_busy>0?login_busy--:0;
+    case 0x21fba0:return login_ok;
+    case 0x21fc98:return login_err;
+    case 0x132b20:saves++;return 0;
+    }
+    return 0;
+}
+const char *codz_read_string(const char *initial,int password){return password?"pw-direct":"second2";}
+"""
+DIRECT_REPLAY=r"""
+#include <stdio.h>
+#define visit(p,n,e,y) visit_(p,n,e,y,__LINE__)
+static void visit_(int p,int n,int expected,int y,int line){
+    uint64_t next=0;
+    MenuItem a[10]={{0,272,120,48},{449,272,120,48},{0,80,370,40},{0,140,370,40}};
+    page=p;tap=-1;now+=500;ar_profile_tick(100,a,n,now,&next,&step);
+    if(step!=expected||tap!=y){fprintf(stderr,"direct line %d: step %d (want %d), tap %d (want %d)\n",line,step,expected,tap,y);exit(1);}
+}
+static void menu(void){visit(17,6,13,295);visit(1,5,1,-1);}
+static void start(int action){
+    status=0;ar_account=action;visit(1,5,2,158);assert(verified==0);
+    visit(17,6,20,-1);
+}
+int main(void){
+    strcpy(who,"first1");verified=1;online=1;
+    visit(1,5,1,-1);assert(status==37);
+    /* 1. Sign in: one call, a pending answer, then validated and saved. */
+    login_busy=1;login_ok=1;start(1);
+    visit(17,6,20,-1);assert(logins==1);visit(17,6,20,-1);visit(17,6,21,-1);
+    visit(17,6,13,-1);assert(status==37&&!strcmp(label,"Profile validated")&&verified==1);
+    assert(!strcmp(copy,"second2")&&saves==1&&creates==0);menu();
+    /* 2. Wrong password: the reason reaches the Account tab. */
+    login_ok=0;login_err=5;start(1);visit(17,6,20,-1);visit(17,6,21,-1);visit(17,6,13,-1);
+    assert(!strcmp(label,"Sign-in failed: wrong password")&&verified==0&&saves==1);menu();
+    /* 3. Unknown name. */
+    login_err=4;start(1);visit(17,6,20,-1);visit(17,6,21,-1);visit(17,6,13,-1);
+    assert(!strcmp(label,"Sign-in failed: unknown name"));menu();
+    /* 4. Create: the name is taken. */
+    create_busy=2;create_ok=0;create_err=2;start(4);assert(creates==1);
+    visit(17,6,20,-1);visit(17,6,20,-1);visit(17,6,21,-1);visit(17,6,13,-1);
+    assert(!strcmp(label,"Registration not verified: name taken")&&logins==3);menu();
+    /* 5. Create, then sign in with it. */
+    create_busy=1;create_ok=1;login_busy=0;login_ok=1;start(4);
+    visit(17,6,20,-1);visit(17,6,20,-1);visit(17,6,20,-1);assert(logins==4);
+    visit(17,6,21,-1);visit(17,6,13,-1);assert(!strcmp(label,"Profile validated")&&verified==1&&saves==2&&creates==2);menu();
+    /* 6. No answer: bounded at 15 seconds, then reported. */
+    login_busy=1000;login_ok=0;login_err=0;start(1);visit(17,6,20,-1);visit(17,6,20,-1);
+    now+=15000;visit(17,6,21,-1);visit(17,6,13,-1);assert(!strcmp(label,"No answer"));menu();
+    /* 7. The service is switched off while waiting: no false success. */
+    login_busy=1000;login_ok=1;start(1);visit(17,6,20,-1);online=0;visit(17,6,21,-1);visit(17,6,13,-1);
+    assert(!strcmp(label,"No answer")&&verified==0);menu();
+    /* 8. Service not enabled: the menus are driven as before. */
+    ar_account=1;visit(1,5,2,158);visit(17,6,3,78);
+    return 0;
+}
+"""
+
+def direct(build):
+    source=(build/'src/android/challenge_flow.inc').read_text(encoding='utf-8')
+    start=source.index('static void ar_profile_message(')
+    flow=source[start:source.index('static int challenge_frame(',start)]
+    assert 'dw_call(0x2200c4' in flow and 'dw_call(0x132b20' in flow
+    with tempfile.TemporaryDirectory() as temp:
+        path=Path(temp)/'direct.c'
+        path.write_text(DIRECT_HARNESS+flow+DIRECT_REPLAY,encoding='utf-8')
+        exe=path.with_suffix('.exe')
+        subprocess.run([os.environ.get('CC','clang'),'-std=c17','-Wno-everything',path,'-o',exe],check=True)
+        subprocess.run([exe],check=True)
+    print('PASS direct game sign-in: sign in, create then sign in, reasons (wrong password, unknown name, name taken),')
+    print('     bounded wait, no false success when the service stops, menus when it is not enabled')
+
 if __name__=='__main__':
     sdk,build=Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve()
     unit(sdk)
     sources(build)
     native(build)
+    direct(build)

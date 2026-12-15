@@ -17,6 +17,8 @@ GRANT DELETE ON hub.invite,hub.seat TO hub_reporter;
 GRANT SELECT,INSERT,UPDATE,DELETE ON hub.progress TO hub_reporter;
 GRANT SELECT,INSERT(device_id),UPDATE(started),DELETE ON hub.achievement_link TO hub_reporter;
 GRANT INSERT(device_id,achievement) ON hub.unlock TO hub_reporter;
+GRANT SELECT,INSERT,DELETE ON hub.account_achievements TO hub_reporter;
+GRANT SELECT,INSERT ON hub.account_unlock TO hub_reporter;
 GRANT INSERT(id,name,listed,password_hash,share,consented) ON hub.player TO hub_reporter;
 GRANT INSERT(digest,player_id,expires) ON hub.invite TO hub_reporter;
 COMMIT;

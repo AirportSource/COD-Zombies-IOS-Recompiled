@@ -51,6 +51,7 @@ export async function revokeAll(db,name){
     requireThat(p,404,'Unknown profile');
     await tx.query('DELETE FROM hub.invite WHERE player_id=$1',[p.id]);
     await tx.query('DELETE FROM hub.achievement_link WHERE device_id IN (SELECT id FROM hub.device WHERE player_id=$1)',[p.id]);
+    await tx.query('DELETE FROM hub.account_achievements WHERE player_id=$1',[p.id]);
     await tx.query('DELETE FROM hub.progress WHERE device_id IN (SELECT id FROM hub.device WHERE player_id=$1)',[p.id]);
     await tx.query('UPDATE hub.device SET revoked=now() WHERE player_id=$1 AND revoked IS NULL',[p.id]);
     await tx.query('UPDATE hub.player SET listed=false WHERE id=$1',[p.id]);
@@ -333,10 +334,19 @@ async function uploadAchievements(tx,dev,b){
               ids.every(id=>validAchievements.has(id))&&new Set(ids).size===ids.length);
   const link=await one(tx,'SELECT started FROM hub.achievement_link WHERE device_id=$1 FOR UPDATE',[dev.id]);
   requireThat(link,403,'Enable achievement sharing first');
-  if(!link.started)await tx.query('UPDATE hub.achievement_link SET started=now() WHERE device_id=$1',[dev.id]);
-  if(ids.length)await tx.query(
-    'INSERT INTO hub.unlock(device_id,achievement) SELECT $1,unnest($2::smallint[]) ON CONFLICT DO NOTHING',
-    [dev.id,ids]);
+  // A device's first sample brings what its save already had: imported.
+  const first=!link.started;
+  if(first)await tx.query('UPDATE hub.achievement_link SET started=now() WHERE device_id=$1',[dev.id]);
+  // The account keeps every device's unlocks (account-achievements.sql).
+  await tx.query('INSERT INTO hub.account_achievements(player_id) VALUES($1) ON CONFLICT DO NOTHING',[dev.player_id]);
+  if(ids.length){
+    await tx.query(
+      'INSERT INTO hub.unlock(device_id,achievement) SELECT $1,unnest($2::smallint[]) ON CONFLICT DO NOTHING',
+      [dev.id,ids]);
+    await tx.query(
+      'INSERT INTO hub.account_unlock(player_id,achievement,imported) SELECT $1,unnest($2::smallint[]),$3 ON CONFLICT DO NOTHING',
+      [dev.player_id,ids,first]);
+  }
   return {stored:true};
 }
 export const paths=new Set(['/api/achievements','/api/unlink-others','/api/enroll','/api/transfer','/api/progress','/api/progress/remove','/api/me','/api/account/create','/api/account/login','/api/account/password','/api/link','/api/profile','/api/unlink','/api/report','/api/seat','/api/participant','/api/result']);
@@ -390,7 +400,14 @@ export async function submit(db,path,b,header){
       if(b.achievements!==undefined){
         requireThat(typeof b.achievements==='boolean');
         if(b.achievements)await tx.query('INSERT INTO hub.achievement_link(device_id) VALUES($1) ON CONFLICT DO NOTHING',[dev.id]);
-        else await tx.query('DELETE FROM hub.achievement_link WHERE device_id=$1',[dev.id]);
+        else{
+          await tx.query('DELETE FROM hub.achievement_link WHERE device_id=$1',[dev.id]);
+          // Turning sharing off on the account's last sharing device withdraws
+          // consent: the account's achievements are deleted.
+          await tx.query(`DELETE FROM hub.account_achievements s WHERE s.player_id=$1 AND NOT EXISTS(
+            SELECT 1 FROM hub.device d JOIN hub.achievement_link a ON a.device_id=d.id
+            WHERE d.player_id=$1 AND d.revoked IS NULL)`,[dev.player_id]);
+        }
       }
       await tx.query('UPDATE hub.player SET listed=$1 WHERE id=$2',[b.listed,dev.player_id]);
       return {listed:b.listed};

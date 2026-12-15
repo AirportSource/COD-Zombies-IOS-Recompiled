@@ -56,6 +56,15 @@ def sources(build):
               'the game form no longer creates accounts or asks for consent')
         check('choice(L"Create account",NEW_BTN' not in host, 'the native form signs in only')
         check(host.count('if(msg==WM_TIMER&&wp==747){account_tick(window);return 0;}') == 1, 'Account tab timer')
+        # The game's Online sign-in is called directly when its service is
+        # enabled (packaging/arsenal/game_account.py); the menus stay the fallback.
+        tick = host[host.index('static void profile_tick(unsigned frame){'):]
+        check('if(account.action==1&&dw_ready()){' in tick and 'case 20:{\n        int r=dw_tick(now);' in tick,
+              'direct game sign-in in the profile worker')
+        check('finish_account(profile_saved(pr)?ACCOUNT_SAVED:ACCOUNT_CONFLICT);' in tick,
+              'direct sign-in keeps the game save it wrote')
+        check('dw_call(0x132b20,pr,0,0,0);' in host and 'if(!pr||!dw_online()){dw.phase=0;return DW_NO_ANSWER;}' in host,
+              'direct sign-in saves and never succeeds with the service off')
         check('if(!type)account_close();' in host, 'sign-in stops with the launcher')
         check('Call of Duty' not in host, 'no franchise name')
     # Account tab views.

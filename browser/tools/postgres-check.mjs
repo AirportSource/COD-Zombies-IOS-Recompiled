@@ -20,7 +20,7 @@ const admin={query:(...args)=>owner.query(...args),transaction:async fn=>{
  catch(e){await owner.query('ROLLBACK');throw e}
 }};
 try{
- for(const f of ['schema','reporting','operations','roles']){
+ for(const f of ['schema','reporting','operations','account-achievements','roles']){
    await owner.query(await readFile(new URL('../'+f+'.sql',import.meta.url),'utf8'));
  }
  for(const [role,key] of [['hub_reader','HUB_READ_URL'],['hub_reporter','HUB_WRITE_URL']]){
@@ -43,6 +43,7 @@ try{
   assert.equal((await writer.query('UPDATE hub.match SET round_no=50 WHERE id=$1',[sealed])).rowCount,0);
   assert.equal((await writer.query('UPDATE hub.result SET kills=999 WHERE match_id=$1',[sealed])).rowCount,0);
   await owner.query(await readFile(new URL('../operations.sql',import.meta.url),'utf8'));
+  await owner.query(await readFile(new URL('../account-achievements.sql',import.meta.url),'utf8'));
   const adminTool=verb=>execFileSync(process.execPath,[fileURLToPath(new URL('./devices.mjs',import.meta.url)),verb,'TestOperator'],
     {env:{...process.env,HUB_ADMIN_URL:url.href},encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
   const first=adminTool('create'),second=adminTool('link');

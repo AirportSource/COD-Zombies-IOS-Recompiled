@@ -38,6 +38,13 @@ static u32 rd(u32 x){return 1;}
 #define ACCESS(t,p) (*((p)==1+0x2f7?&online:&zero))
 static void codz_room_status(int kind,const char *label,const char *name,int flag){status=kind;}
 static void tap_menu(int frame,int x,int y){tap=y;}
+/* 0xa163d5 reads 0: the game's Online service is off, so the menus run. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static void *span(u32 p,int n){return &zero;}
+static u32 invoke(u32 pc,u32 a,u32 b,u32 d,u32 e){abort();}
+const char *codz_read_string(const char *initial,int password){abort();}
 '''
     test = r'''
 static void visit(int p,int n,int expected,int y){

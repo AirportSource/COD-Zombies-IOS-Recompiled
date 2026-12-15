@@ -23,7 +23,9 @@ import java.util.List;
 final class AccountPanel {
     static final String SHARE="Share my data publicly (leaderboards, scores, matches, achievements)";
     static final int LIMIT=30000;
-    static final String SIGN_OUT_NOTE="On the Community Hub, signing out removes this device's achievements and progress summary from your profile. Your matches and scores stay. With sharing on, they are imported again from this game save when you sign in again, dated from that import. Your game save on this device is not changed.";
+    // Matches the Hub with account-achievements.sql applied: achievements are
+    // kept for the account, only this device's progress summary is removed.
+    static final String SIGN_OUT_NOTE="Your achievements stay on your Community Hub account and come back when you sign in on any device. Signing out removes this device's progress summary from your profile. Your matches and scores stay. Your game save on this device is not changed.";
     static final String ASIDE_WARNING="Warning: the game will start with no progress, no unlocked achievements and no Online profile. Achievements already shared with the Community Hub stay on the Hub, but everything else exists only in this save. The save stays on this device: select Restore game save to put it back.";
     private final Activity owner;
     private final LinearLayout page;
