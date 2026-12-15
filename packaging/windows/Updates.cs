@@ -123,6 +123,7 @@ partial class Setup {
             var req=(HttpWebRequest)WebRequest.Create(uri);
             req.AllowAutoRedirect=false;req.Timeout=8000;req.ReadWriteTimeout=20000;
             req.UserAgent="ZombiesRecompiled-Windows";req.Accept=route=="latest"?"application/vnd.github+json":"application/octet-stream";
+            if(route=="latest")req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             using(var res=(HttpWebResponse)req.GetResponse()){
                 if((int)res.StatusCode==302||(int)res.StatusCode==307){uri=new Uri(uri,res.Headers["Location"]);continue;}
                 if((int)res.StatusCode!=200||res.ContentLength>limit)throw new InvalidDataException();
@@ -147,13 +148,8 @@ partial class Setup {
                 }catch(IOException){}catch(UnauthorizedAccessException){}
                 string last=Path.Combine(Cache,"last.txt");
                 if(!manual&&Regular(last)&&File.GetLastWriteTimeUtc(last)>DateTime.UtcNow.AddHours(-6))return "Checked recently";
-                dynamic release;
-                using(var data=new MemoryStream()){
-                    Fetch("latest",data,1048576);
-                    release=new JavaScriptSerializer().DeserializeObject(Encoding.UTF8.GetString(data.ToArray()));
-                }
+                dynamic release=LatestStable();
                 string tag=release["tag_name"];
-                if(release["prerelease"]||release["draft"]||!Regex.IsMatch(tag,@"\Av[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\z"))throw new InvalidDataException();
                 if(new Version(tag.Substring(1)+".0")<=Installed){
                     Atomic(last,Encoding.ASCII.GetBytes(tag));return "Up to date";
                 }
@@ -207,7 +203,26 @@ partial class Setup {
         catch(IOException e){return "Cannot save the update (0x"+e.HResult.ToString("X8")+"). Check disk space and permissions.";}
         catch(Exception e){return "Update check failed (0x"+e.GetBaseException().HResult.ToString("X8")+"). Current version kept.";}
     }
+    static dynamic LatestStable(){
+        using(var data=new MemoryStream()){
+            Fetch("latest",data,1048576);
+            dynamic release=new JavaScriptSerializer().DeserializeObject(Encoding.UTF8.GetString(data.ToArray()));
+            string tag=release["tag_name"];
+            if(release["prerelease"]||release["draft"]||!Regex.IsMatch(tag,@"\Av[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\z"))
+                throw new InvalidDataException();
+            return release;
+        }
+    }
+    // The player reads the process exit code. Download and installation are
+    // independent of this check, so a failed download cannot unlock co-op.
+    static int MultiplayerVersionStatus(){
+        try{
+            string tag=LatestStable()["tag_name"];
+            int order=new Version(tag.Substring(1)+".0").CompareTo(Installed);
+            return order==0?0:order>0?21:22;
+        }catch(Exception){return 22;}
+    }
     static void BackgroundCheck(){
-        new Thread(()=>{TryCheck(false);}){IsBackground=false,Name="Stable release check"}.Start();
+        new Thread(()=>{TryCheck(false);}){IsBackground=false,Name="Stable release download"}.Start();
     }
 }

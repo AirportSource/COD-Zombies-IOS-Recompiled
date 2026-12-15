@@ -377,6 +377,7 @@ partial class Setup : Form {
         try{
             Directory.CreateDirectory(Root);
             System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
+            if(args.Length==1&&args[0]=="--multiplayer-version")return MultiplayerVersionStatus();
             if(args.Length==2&&args[0]=="--hub-register"){
                 RegisterPublicProfile(args[1]);
                 return 0;

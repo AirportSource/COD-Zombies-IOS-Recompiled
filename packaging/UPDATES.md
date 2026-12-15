@@ -1,10 +1,10 @@
 # Launcher updates
 
-Starting with v0.3.7, the launchers check the latest stable GitHub Release at startup. A successful check is valid for six hours. **Updates** can check sooner. Only published stable releases tagged `vX.Y.Z` qualify. The launcher downloads a compatible newer build, verifies it and asks before installing. Android users install from **Updates** on the start screen and confirm in Android. Keep the same APK variant. Existing v0.3.6 users need a one-time manual upgrade.
+Only published stable releases tagged `vX.Y.Z` qualify. Automatic downloads reuse a recent check for up to six hours. **Check Now** queries GitHub immediately. The launcher verifies a compatible download and asks before installing. On Android, install from **Updates** on the start screen, then confirm in Android. Keep the same APK variant.
 
 ## Public downloads
 
-The v0.3.19 launcher update uses the stable channel on all three platforms. Start in your regular v0.3.17 application. The earlier standalone preview has separate storage. Keep it installed if you need its saves. On Android, the version appears under the LAN buttons after installation. On Windows, check the title of the Updates window.
+The launcher uses the stable channel on all three platforms. Start in your regular application. The earlier standalone preview has separate storage. Keep it installed if you need its saves. On Android, the version appears under the LAN buttons after installation. On Windows, check the title of the Updates window.
 
 Select **Check Now** to check for a newer release and download it. Select **Install Update** to confirm installation. On Android, install from the start screen and confirm the system prompt.
 
@@ -35,3 +35,9 @@ For v0.3.14 and later, prepare the [Arsenal build inputs](arsenal/README.md) bef
 - `COD-Zombies-Recompiled-Android-ARM32.apk`
 
 Keep the Windows release signing account available. Its local non-exportable CNG key is required to sign the next release for existing installations. Distribute any replacement verification key in an update signed by the current key before retiring it. Loss of the key can force a manual upgrade. Keep Android signing material, private credentials, user profiles and imported game files outside the repository.
+
+## Multiplayer version check
+
+The Windows and Android launchers check the latest stable GitHub release at startup. Solo can start while the check runs. Online and LAN play require an exact version match. If a newer release is available, use **Updates → Check Now → Install Update** and reopen the game. If the check fails, solo remains available and multiplayer requires a successful retry.
+
+This requirement applies to builds that include the startup check. Previously published builds must be upgraded to adopt it.

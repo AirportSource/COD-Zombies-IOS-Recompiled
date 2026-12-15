@@ -117,4 +117,19 @@ static void movement(float x,float y){''')
         choice(L"Play",MAPS_TAB,142,16,72,46);
         choice(L"Community Hub",COMMUNITY_BTN,219,16,161,46);
         choice(L"Updates",UPDATES_BTN,385,16,107,46);''')
-    return lobbies.windows(desktop(s))
+    s = lobbies.windows(desktop(s))
+    edit('#define AR_ONLINE_MAP ar_wire()', '#define AR_ONLINE_MAP ar_wire()\n#include "multiplayer_update.inc"')
+    edit('static int room_init(void){', 'static int room_init(void){\n    if(!require_multiplayer_update())return 0;')
+    edit('static int start_worker(RoomTask *task,const PublicRoom *selected,int operation){',
+         'static int start_worker(RoomTask *task,const PublicRoom *selected,int operation){\n    if(!require_multiplayer_update())return 0;')
+    edit('    if(preview&&!launcher_start())exit(0);',
+         '''    if(preview){
+        if(desktop_rooms||joining_on_start)version_status=0; /* The parent checks before spawning workers. */
+        else check_multiplayer_version();
+        if(!launcher_start())exit(0);
+    }''')
+    edit('    case 0x30e20:\n        if(a>1', '    case 0x30e20:\n        if(!multiplayer_available()){net_error=1;return 0;}\n        if(a>1')
+    edit('return lan_call((t-0x2c45c8)/4,r);', 'return multiplayer_available()?lan_call((t-0x2c45c8)/4,r):0;')
+    edit('#include "online.inc"', '''#define CODZ_REQUIRE_MULTIPLAYER_UPDATE 1
+#include "online.inc"''')
+    return s

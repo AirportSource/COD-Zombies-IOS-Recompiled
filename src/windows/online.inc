@@ -15,6 +15,9 @@ static void online_stop(const char *why){
     SecureZeroMemory(&online_run,sizeof online_run);
 }
 static int online_request(int action,int level,int players,const wchar_t *target){
+#ifdef CODZ_REQUIRE_MULTIPLAYER_UPDATE
+    if(!require_multiplayer_update())return 0;
+#endif
     if(room.active||action<ON_HOST||(action>ON_QUICK&&action!=ON_PUBLIC)||level<0||level>3||
        (players!=0&&(players<2||players>4)))return 0;
     online_stop("reset");

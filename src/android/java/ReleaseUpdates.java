@@ -21,6 +21,8 @@ public final class ReleaseUpdates extends BroadcastReceiver {
     static final int MAX=64*1024*1024;
     private static volatile String status="";
     private static volatile boolean ready;
+    private static volatile int multiplayerStatus;
+    private static volatile java.util.function.Consumer<Boolean> multiplayerListener=allowed->{};
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("release-updates",0);}
     private static File file(Context c){return new File(c.getCacheDir(),"update.apk");}
     // Retire only the old updater credential. Hub accounts have separate keys.
@@ -47,6 +49,10 @@ public final class ReleaseUpdates extends BroadcastReceiver {
             HttpsURLConnection http=(HttpsURLConnection)url.openConnection();
             try{
                 http.setInstanceFollowRedirects(false);http.setConnectTimeout(6000);http.setReadTimeout(18000);
+                if(route.equals("latest")){
+                    http.setUseCaches(false);
+                    http.setRequestProperty("Cache-Control","no-cache");
+                }
                 http.setRequestProperty("User-Agent","ZombiesRecompiled-Android");
                 http.setRequestProperty("Accept",route.equals("latest")?"application/vnd.github+json":"application/octet-stream");
                 int code=http.getResponseCode();
@@ -93,13 +99,11 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         else status="";
         long now=System.currentTimeMillis(),last=p.getLong("last",0);
         if(!manual&&now>=last&&now-last<6*3600000L)return;
-        ByteArrayOutputStream data=new ByteArrayOutputStream();
-        fetch("latest",data,1048576);
-        JSONObject release=new JSONObject(data.toString("UTF-8"));
+        JSONObject release=latestStable();
         String tag=release.getString("tag_name");
-        if(!tag.startsWith("v")||release.getBoolean("draft")||release.getBoolean("prerelease"))throw new IOException();
         String ver=tag.substring(1);
         String current=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;
+        recordVersion(ver,current);
         if(version(ver)<=version(current)){
             if(!ready){status="Up to date";file(c).delete();}
             p.edit().putLong("last",now).apply();return;
@@ -128,7 +132,56 @@ public final class ReleaseUpdates extends BroadcastReceiver {
         try{return "    /    v"+c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
         catch(PackageManager.NameNotFoundException ignored){return "";}
     }
-    static void start(Activity a){run(a,false,null,null);}
+    private static JSONObject latestStable()throws Exception{
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        fetch("latest",data,1048576);
+        JSONObject release=new JSONObject(data.toString("UTF-8"));
+        String tag=release.getString("tag_name");
+        if(!tag.startsWith("v")||release.getBoolean("draft")||release.getBoolean("prerelease"))throw new IOException();
+        version(tag.substring(1));
+        return release;
+    }
+
+    static void start(Activity a){
+        start(a,allowed->{});
+        run(a,false,null,null);
+    }
+    static Future<Boolean> start(Activity a, java.util.function.Consumer<Boolean> result){
+        Context c=a.getApplicationContext();
+        multiplayerListener=result;
+        multiplayerStatus=0;
+        result.accept(false);
+        return queue.submit(()->{
+            try{
+                String latest=latestStable().getString("tag_name").substring(1);
+                String current=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;
+                recordVersion(latest,current);
+                status=multiplayerStatus==1?"Up to date":multiplayerMessage();
+            }catch(Exception e){
+                multiplayerStatus=3;
+                status=multiplayerMessage();
+            }
+            return multiplayerStatus==1;
+        });
+    }
+    private static void recordVersion(String latest,String current){
+        int order=Integer.compare(version(latest),version(current));
+        multiplayerStatus=order==0?1:order>0?2:3;
+        multiplayerListener.accept(multiplayerStatus==1);
+    }
+    static String multiplayerMessage(){
+        if(multiplayerStatus==0)return "Checking for updates. Try multiplayer again in a moment.";
+        if(multiplayerStatus==2)return "Install the latest version to play multiplayer. Solo is available.";
+        return "Could not verify the installed version. Solo is available.";
+    }
+    static boolean multiplayerMode(int mode){return mode>=2&&mode<=8||mode==12;}
+    static boolean requireMultiplayer(Activity a){
+        if(multiplayerStatus==1)return true;
+        new AlertDialog.Builder(a).setTitle("Multiplayer").setMessage(multiplayerMessage())
+            .setNegativeButton("Close",null)
+            .setPositiveButton("Updates",(d,w)->show(a)).show();
+        return false;
+    }
     private static void run(Activity a,boolean manual,LinearLayout actions,TextView output){
         Context c=a.getApplicationContext();
         queue.execute(()->{

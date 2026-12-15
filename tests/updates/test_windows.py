@@ -17,9 +17,12 @@ stub=r'''
     static string signature;
     static bool bad;
     static int transfers;
+    static string latestTag="v0.3.19";
+    static bool unavailable;
     static void Fetch(string route,Stream dest,long limit){
         if(route=="latest"){
-            var fixture=new {tag_name="v0.3.19",draft=false,prerelease=false,body="Stable\r\n"+signature+"\r\n",
+            if(unavailable)throw new IOException();
+            var fixture=new {tag_name=latestTag,draft=false,prerelease=false,body="Stable\r\n"+signature+"\r\n",
                 assets=new[]{ new {name=AssetName,state="uploaded",digest="sha256:"+Hash(asset),size=new FileInfo(asset).Length,id=10} }};
             var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(fixture));
             dest.Write(raw,0,raw.Length);
@@ -52,6 +55,14 @@ partial class Setup {
         string hub=Path.Combine(Root,"community.dat");
         File.WriteAllText(hub,"untouched");
         asset=args[0];signature="missing";
+        if(MultiplayerVersionStatus()!=21)throw new Exception("old client allowed");
+        latestTag="v0.3.18";
+        if(MultiplayerVersionStatus()!=0)throw new Exception("current client blocked");
+        unavailable=true;
+        if(MultiplayerVersionStatus()!=22)throw new Exception("unverified client allowed");
+        unavailable=false;
+        latestTag="v0.3.19";
+        if(transfers!=0)throw new Exception("startup check downloaded a package");
         if(!CheckUpdate(true).Contains("refused")||transfers!=0)throw new Exception("unsigned");
         if(File.Exists(old)||File.ReadAllText(hub)!="untouched")throw new Exception("legacy cleanup");
         signature=File.ReadAllText("receipt").Trim();

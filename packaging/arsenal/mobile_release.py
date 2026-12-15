@@ -141,6 +141,57 @@ def prepare(build):
         new File(dir,"complete.v1").createNewFile();''')
     put(f,t)
     lobbies.mobile(native)
+    multiplayer_update(native)
+
+
+def multiplayer_update(native):
+    java = native/'java'
+    replace(java/'SetupActivity.java', ('private void startMode(int mode){',
+        'private void startMode(int mode){\n        if(ReleaseUpdates.multiplayerMode(mode)&&!ReleaseUpdates.requireMultiplayer(this))return;'))
+    replace(java/'NativeGameActivity.java',
+        ('    private native int nativeStart(', '''    private java.util.concurrent.Future<Boolean> multiplayerVersion;
+    private native void nativeMultiplayer(boolean allowed);
+    private native int nativeStart('''),
+        ('        if(!onlySettings&&challenge!=2&&challenge!=3)hubReporter=new HubReporter(this);',
+         '''        multiplayerVersion=ReleaseUpdates.start(this,this::nativeMultiplayer);
+        if(!onlySettings&&challenge!=2&&challenge!=3)hubReporter=new HubReporter(this);'''),
+        ('    private void openFromPanel(int mode){',
+         '    private void openFromPanel(int mode){\n        if(ReleaseUpdates.multiplayerMode(mode)&&!ReleaseUpdates.requireMultiplayer(this))return;'),
+        ('        btn(inet,"Server Browser",v->{', '        btn(inet,"Server Browser",v->{\n            if(!ReleaseUpdates.requireMultiplayer(this))return;'),
+        ('            boolean web=net==0,host=role.getSelectedItemPosition()==0;',
+         '            if(!ReleaseUpdates.requireMultiplayer(this))return;\n            boolean web=net==0,host=role.getSelectedItemPosition()==0;'),
+        ('v->{panel.dismiss();enableDiscovery();nativeCoop(9,',
+         'v->{if(!ReleaseUpdates.requireMultiplayer(this))return;panel.dismiss();enableDiscovery();nativeCoop(9,'),
+        ('                    File runtime=runtimeDirectory();', '''                    if(ReleaseUpdates.multiplayerMode(challenge)&&!multiplayerVersion.get()){
+                        runOnUiThread(()->leaveChallenge(ReleaseUpdates.multiplayerMessage()));
+                        return;
+                    }
+                    File runtime=runtimeDirectory();'''))
+    for folder, jni, sockets, lan in (
+        ('arm32/native','android_jni.c','network.c','static u32 lan_call(u32 index,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f){'),
+        ('arm64','jni64.c','net.inc','u32 codz_lan_call(u32 index,u32 *r){'),
+    ):
+        d=native/folder
+        f=d/jni
+        put(f,read(f)+'''
+#include <stdatomic.h>
+static atomic_int multiplayer_allowed;
+int codz_multiplayer_available(void){return atomic_load(&multiplayer_allowed);}
+JNIEXPORT void JNICALL Java_org_codex_codz_nativearm32_NativeGameActivity_nativeMultiplayer(
+        JNIEnv *env,jobject activity,jboolean allowed){
+    (void)env;
+    (void)activity;
+    atomic_store(&multiplayer_allowed,allowed);
+}
+''')
+        f=d/sockets
+        old=('case 0x30e20:RET(s3eSocketCreate(r[0],r[1]));' if jni=='android_jni.c'
+             else 'case 0x30e20:\n        if(a>1')
+        new=old.replace('case 0x30e20:', 'case 0x30e20:\n        if(!codz_multiplayer_available())RET(0);\n        ')
+        put(f,'extern int codz_multiplayer_available(void);\n'+sub(read(f),old,new))
+        f=d/'lan.inc'
+        put(f,'extern int codz_multiplayer_available(void);\n'+sub(read(f),lan,
+            lan+'\n    if((index==0||index==2)&&!codz_multiplayer_available())return 0;'))
 
 def assets(archive):
     for name in ['mk-hud.png','mk-use.png']:
