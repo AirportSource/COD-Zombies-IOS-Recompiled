@@ -141,7 +141,9 @@ partial class Setup : Form {
         } catch(Exception){LogLine("Optional IPA icon unavailable.");}
     }
     static void Shortcut(string dest,bool create) {
-        const string description="Call of Duty: Zombies Recompiled";
+        const string description="COD Zombies Recompiled";
+        // Shortcuts made by earlier setups carry the former description.
+        const string legacy="Call of"+" Duty: Zombies Recompiled";
         if(string.IsNullOrEmpty(dest))return;
         string path=Path.Combine(dest,"COD Zombies Recompiled.lnk");
         bool exists=File.Exists(path);
@@ -153,7 +155,7 @@ partial class Setup : Form {
         if(exists){
             // Repair only the link created by setup, and never pin an older version.
             string prior=link.TargetPath;
-            if(link.Description!=description||link.Arguments!=""||String.IsNullOrEmpty(prior)||
+            if((link.Description!=description&&link.Description!=legacy)||link.Arguments!=""||String.IsNullOrEmpty(prior)||
                !Path.IsPathRooted(prior)||new Uri(prior).IsUnc||
                String.Equals(prior,source,StringComparison.OrdinalIgnoreCase))return;
             if(File.Exists(prior)){
@@ -322,7 +324,7 @@ partial class Setup : Form {
         var paper=Color.FromArgb(245,240,226);
         Line("GAME SETUP",526,46,375,60,37,paper,true);
         Line("WINDOWS x64     /     iOS 1.5.0",480,113,420,28,18,Color.FromArgb(251,106,82),false);
-        Line("Select your own Call of Duty: Zombies IPA. Your files stay on this PC. First-time compilation can take several minutes.",480,146,416,84,20,muted,false);
+        Line("Select your own Zombies IPA. Your files stay on this PC. First-time compilation can take several minutes.",480,146,416,84,20,muted,false);
         status=Line("Original game files required",480,235,352,32,20,paper,false);
         percent=Line("",832,235,62,32,20,paper,false);percent.TextAlign=ContentAlignment.MiddleRight;
         track=new Panel();track.Bounds=new Rectangle(482,273,410,4);track.BackColor=Color.FromArgb(62,60,56);Controls.Add(track);

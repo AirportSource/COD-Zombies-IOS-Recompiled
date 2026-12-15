@@ -58,7 +58,7 @@ def sign(file):
 
 def notices():
     with zipfile.ZipFile(OUT/'Notices.zip','w',zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('NOTICE.txt',f"""Call of Duty Zombies Recompiled {VERSION} / Windows x64
+        archive.writestr('NOTICE.txt',f"""COD Zombies Recompiled {VERSION} / Windows x64
 Independent compatibility project. Game and trademarks belong to their respective owners.
 No game license is provided. Use your own lawful copy. Do not redistribute imported or generated files.
 Platform adapters based on aurelioochoa/codwawzpc (MPL-2.0) with local modifications.

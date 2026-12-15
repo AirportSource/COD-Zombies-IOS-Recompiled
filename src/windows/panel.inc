@@ -363,7 +363,7 @@ static int open_panel(int type,int secret,u32 answer,const char *initial){
     if(!GetMonitorInfoW(display,&m))SystemParametersInfoW(SPI_GETWORKAREA,0,&m.rcWork,0);
     int space=m.rcWork.right-m.rcWork.left-cw-16;
     panel.side=min(entry?240:456,max(0,space));cw+=panel.side;
-    HWND p=CreateWindowExW(WS_EX_CONTROLPARENT,L"CODZOptions",L"Call of Duty   /   Zombies",style,
+    HWND p=CreateWindowExW(WS_EX_CONTROLPARENT,L"CODZOptions",L"Zombies Recompiled",style,
         m.rcWork.left+(m.rcWork.right-m.rcWork.left-cw)/2,m.rcWork.top+(m.rcWork.bottom-m.rcWork.top-ch)/2,cw,ch,wnd,NULL,GetModuleHandleW(NULL),NULL);
     if(!p)return 0;panel.window=p;night_chrome(p);
     if(!entry){
