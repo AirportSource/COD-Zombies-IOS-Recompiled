@@ -110,7 +110,7 @@ def build(src,dest):
     items={}
     for level in ['kino','ascension','callofthedead']:
         items.update(rec(group.parse(bo.read('ingame/weapons/weapons_'+level+'.group.bin')),'CIwModel'))
-    bo.close()
+
     pack=derbh.Pack(src)
     offset=pack._entries[cv.PLAYER][0]
     g=group.parse(pack.read(cv.PLAYER))
@@ -158,6 +158,9 @@ def build(src,dest):
             assert native.decode_model(model.body).triangles==m.triangles,name
         if name in DOTS:dot(g,name,model,s)
         skin.body=anim.encode_skin(s)
+    from attachment_modes import build_modes
+    build_modes(g,bo,json.loads((base/"order.json").read_text()))
+    bo.close()
     import pap_finish
     pap_finish.apply(g)
     write_archive(src,dest,cv.PLAYER,offset,group.encode(g))

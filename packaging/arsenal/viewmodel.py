@@ -82,6 +82,17 @@ def apply(src, mobile=False):
     guard='if(!p||item!=ar_last_item||!item||previous!=ar_loaded+1)return;'
     dt='ms' if mobile else 'at'
     changes=[
+        ("""// In co-op, let the original inventory transaction announce the
+    // mode to the other seats before restoring this slot's own ammo.
+    if(ar_online||ar_room()){
+        invoke(0xfdd34,mule.inventory,ar_list[to].hash,UINT32_MAX,0);
+        if(rd(address)!=dst)return 0;
+    }""","""// Rebind the first-person controller in solo as well as co-op.
+    // A slot pointer change alone leaves the previous reload graph active.
+    invoke(0xfdd34,mule.inventory,ar_list[to].hash,UINT32_MAX,0);
+    if(rd(address)!=dst)return 0;"""),
+        ('145,145,1,0}, // bo_master','145,145,1,1}, // bo_master'),
+        ('145,145,1,0}, // bo_altgl','145,145,1,1}, // bo_altgl'),
         ('ar_run=fmaxf(0,fminf(1,ar_run+',f"""if(ar_index<0)idle_weight=0;
         else idle_weight=fmaxf(0.f,fminf(1.f,idle_weight+(state==0?1.f:-1.f)*{dt}/135.f));
         ar_run=fmaxf(0,fminf(1,ar_run+"""),

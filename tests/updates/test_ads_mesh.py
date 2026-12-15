@@ -80,6 +80,29 @@ def verify(original, updated, release):
     for n in optics:
         expected.update([(h('CIwModel'),h(n+'_ads')),(h('CIwTexture'),h(n+'_ads_red')),
                          (h('CIwMaterial'),h(n+'_ads_emit'))])
+    from utils import uint,ushort,find
+    for mode,parent,reloads in (('bo_altgl','skullcrusher',(0x88a89f39,)),
+                                ('bo_master','aug50m3',(0x1b90b368,0xa1ce4292,0x8da73b49))):
+        item=(h('CItemGun'),h(mode))
+        machine=(h('CIsAnimStateMachine'),h(mode+'_asm'))
+        expected.update((item,machine))
+        assert after[item][4:]==before[item][4:]
+        assert uint(after[item],0)==machine[1]!=uint(before[item],0)
+        for state in (*reloads,0x181b1607,0x76a49273):
+            for part in ('arm','item'):
+                expected.add((h('CIwAnim'),h(f'{mode}_{state:x}_{part}')))
+        graph=after[machine]
+        offsets=find(graph,h('CIsAnimState'))
+        assert len(offsets)==53
+        for i in range(20,32):
+            if len(reloads)==1 and (i-20)%3!=1:continue
+            state=reloads[(i-20)%3 if len(reloads)>1 else 0]
+            o=offsets[i]
+            assert uint(graph,o+8)==h(f'{mode}_{state:x}_arm')
+            events={ushort(graph,e):uint(graph,e+2)
+                    for e in range(o+32,o+32+8*uint(graph,o+28),8)}
+            assert events[20]==h(f'{mode}_{state:x}_item')
+            assert events.get(12)==((1,1,None)[(i-20)%3] if len(reloads)>1 else 0)
     changed={k for k in before.keys()|after.keys() if before.get(k)!=after.get(k)}
     assert changed==expected,changed^expected
     for name in names:
