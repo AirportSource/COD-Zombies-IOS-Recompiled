@@ -1,5 +1,6 @@
 """Stable launcher integration, applied to all three generated clients."""
 from pathlib import Path
+import account_tab
 
 
 def edit(text, old, new):
@@ -56,26 +57,11 @@ static void hub_start(void){''')
     s = edit(s,'HANDLE thread=CreateThread(NULL,0,hub_worker,NULL,0,NULL);','''HANDLE thread=CreateThread(NULL,0,hub_worker,NULL,0,NULL);
     if(thread)atexit(hub_flush_final);''')
     s = edit(s,'#include "reporter10.h"',reporter().replace('#include "events.h"','').replace('#pragma once',''))
-    s = edit(s,'        account.action=1;return 0;',r'''        if(account.creating){
-            if(strspn(account.user,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=strlen(account.user)){
-                account.hint=L"Use letters, numbers, - or _ in your name.";
-                SecureZeroMemory(account.pass,sizeof account.pass);InvalidateRect(win,NULL,FALSE);return 0;
-            }
-            if(MessageBoxW(win,L"Create an Online account and a public profile on codzrecompiled.win?\n\n"
-                   L"Anyone can see your name, live rooms, solo and co-op scores and match history. Your game password is never sent to the Hub. You can change sharing in My account.\n\n"
-                   L"Yes accepts and creates the account. No cancels. Offline play remains available.",
-                   L"Public profile",MB_YESNO|MB_DEFBUTTON2|MB_ICONINFORMATION)!=IDYES){
-                SecureZeroMemory(account.pass,sizeof account.pass);return 0;
-            }
-        }
-        account.action=1;return 0;''')
     s = edit(s,'static void hub_welcome(const char *alias){','static void hub_prompt(const char *alias,int registering){')
     s = edit(s,'if(swprintf(cmd,2200,L"\\"%ls\\" --hub-welcome %ls",path,name)>0&&',
              'if(swprintf(cmd,2200,L"\\"%ls\\" %ls %ls",path,registering?L"--hub-register":L"--hub-welcome",name)>0&&')
     s = edit(s,'static void hub_welcome(const char *alias);','static void hub_prompt(const char *alias,int registering);')
     s = s.replace('hub_welcome(alias);','hub_prompt(alias,0);')
-    s = edit(s,'        finish_account(ACCOUNT_SAVED);return;', '''        if(account.creating)hub_prompt(account.user,1);
-        finish_account(ACCOUNT_SAVED);return;''')
     s = edit(s,'        hub_account_tick();','''        if(!ar_online&&!network_match&&!online_run.action)hub_account_refresh(1);
         else hub_account_tick();''')
     s = edit(s,'return r->map==ar_slot()&&','return (unsigned)r->map<CUSTOM_COUNT&&')
@@ -114,7 +100,9 @@ static void hub_start(void){''')
         if(!online_run.players)return;''')
     s = edit(s,'if(now-online_run.ready_since<1700)return;',
              'if(now-online_run.ready_since<6000u)return;')
-    return s
+    # Accounts are created only from the launcher's Account tab, which asks
+    # the sharing question and creates the Hub account first.
+    return account_tab.windows(s)
 
 
 def mobile(native):
