@@ -31,6 +31,15 @@ final class HubVault {
         return k;
     }
     static void prepare()throws Exception{key(true);}
+    /** After the last Hub sign-in is removed from this device. A new key is
+     *  made at the next sign-in. */
+    static synchronized void forgetKey(){
+        try{
+            KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if(ks.containsAlias(ALIAS))ks.deleteEntry(ALIAS);
+        }catch(Exception ignored){/* Without its files the key protects nothing. */}
+    }
     private static void bind(Cipher cipher,File f){
         cipher.updateAAD(("codz.hub.v2/"+f.getName()).getBytes(StandardCharsets.UTF_8));
     }

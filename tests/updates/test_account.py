@@ -127,11 +127,54 @@ public class AccountTest {
         AccountClient.remember(dir,"Private1",false);
         now=AccountClient.current(dir);
         check(now[0].equals("Private1")&&now[1].equals("false"),"replace");
+        check(now[2].equals("true"),"connected by default");
+        // Decoupled: the Hub sign-in is saved before the game profile connects.
+        AccountClient.remember(dir,"Hub_only",true,false);
+        now=AccountClient.current(dir);
+        check(now[0].equals("Hub_only")&&now[1].equals("true")&&now[2].equals("false"),"game profile not connected");
+        AccountClient.remember(dir,"Hub_only",true,true);
+        check(AccountClient.current(dir)[2].equals("true"),"game profile connected later");
+        try(FileWriter w=new FileWriter(new File(dir,"account.json"))){w.write("{\"name\":\"Older_1\",\"share\":false}");}
+        check(AccountClient.current(dir)[2].equals("true"),"files from before the game field count as connected");
+        try(FileWriter w=new FileWriter(new File(dir,"account.json"))){w.write("{broken");}
+        check(AccountClient.current(dir)==null,"broken marker ignored");
         AccountClient.forget(dir);
         check(AccountClient.current(dir)==null,"forget");
         try(FileWriter w=new FileWriter(new File(dir,"account.json"))){w.write("{\"name\":\"../x\",\"share\":true}");}
         check(AccountClient.current(dir)==null,"bad marker ignored");
         System.out.println("PASS Hub account create/login bodies, 200/400/401/403/409/429/timeout, token storage, sharing flags");
+
+        // "On this device": sign-ins and the game save are listed and handled apart.
+        File hub=new File(dir,"nobackup"),files=new File(dir,"files");
+        hub.mkdirs();files.mkdirs();
+        check(AccountClient.savedSignIns(hub).isEmpty()&&!AccountClient.anySignIn(hub),"empty device");
+        check(!AccountClient.gameSave(files)&&!AccountClient.saveAside(files),"no save yet");
+        for(String n:new String[]{"hub-Zeta_9.json","hub-alpha1.json","hub-alpha1.json.bak","hub-a b.json","hub-x.json","notes.json"})
+            new FileWriter(new File(hub,n)).close();
+        AccountClient.remember(hub,"alpha1",true);
+        check(AccountClient.savedSignIns(hub).equals(Arrays.asList("alpha1","Zeta_9"))&&AccountClient.anySignIn(hub),"sign-ins listed");
+        String[] saved={"ios150/savedata1.i3d","arsenal/data-iphone/savedata2.i3d"};
+        for(String n:saved){File f=new File(files,n);f.getParentFile().mkdirs();try(FileWriter w=new FileWriter(f)){w.write("first "+n);}}
+        File other=new File(files,"ios150/_main.dz");try(FileWriter w=new FileWriter(other)){w.write("game");}
+        check(AccountClient.gameSave(files),"save found");
+        List<String> gone=AccountClient.forgetDevice(hub);
+        check(gone.equals(Arrays.asList("alpha1","Zeta_9"))&&!AccountClient.anySignIn(hub)&&AccountClient.current(hub)==null,"sign-ins removed");
+        check(!new File(hub,"hub-alpha1.json.bak").exists()&&new File(hub,"notes.json").exists(),"only account files removed");
+        check(AccountClient.gameSave(files),"removing sign-ins keeps the save");
+        // Setting the save aside moves it, never deletes it, and never replaces an older one.
+        check(AccountClient.setAside(files)==2&&!AccountClient.gameSave(files)&&AccountClient.saveAside(files)&&other.isFile(),"set aside");
+        File again=new File(files,"ios150/savedata2.i3d");try(FileWriter w=new FileWriter(again)){w.write("second");}
+        try{AccountClient.setAside(files);check(false,"second set-aside refused");}catch(IOException expected){}
+        check(again.isFile(),"refused set-aside keeps the new save");
+        // Restore swaps: the old save comes back, the newer one is kept aside.
+        check(AccountClient.restoreAside(files)==2,"restore");
+        for(String n:saved){
+            String text=new String(java.nio.file.Files.readAllBytes(new File(files,n).toPath()),"UTF-8");
+            check(text.equals("first "+n),"restored "+n);
+        }
+        check(!again.exists()&&new File(files,"save-aside/ios150/savedata2.i3d").isFile(),"newer save kept aside");
+        check(AccountClient.restoreAside(files)==1&&again.isFile()&&new File(files,"save-aside/ios150/savedata1.i3d").isFile(),"swap back");
+        System.out.println("PASS device sign-ins listed and removed, game save kept, set aside and restored without loss");
     }
 }
 '''
@@ -158,7 +201,18 @@ def sources(build):
                       'Share my data publicly (leaderboards, scores, matches, achievements)','setChecked(true)',
                       'permanent for this account','"Signed in as "'):
             assert label in panel,(bits,label)
+        for label in ('"On this device"','"Remove from this device"','"Restore game save"','ASIDE_WARNING','SIGN_OUT_NOTE',
+                      'setChecked(false)','AccountClient.forgetDevice(','HubVault.forgetKey()','stopGame(app)'):
+            assert label in panel,(bits,label)
+        # Decoupled: the Hub request runs in the launcher and saves the account
+        # before the game process starts; the game only connects its profile.
+        assert 'client.create(name,password,share):client.login(name,password)' in panel
+        assert 'AccountClient.remember(app.getNoBackupFilesDir(),name,r.share,false)' in panel
+        assert '"Connect game profile"' in panel and 'Game Online profile: not connected' in panel
+        assert panel.index('remember(app.getNoBackupFilesDir()')<panel.index('ChallengeActivity.class')
         flow=java['AccountFlow.java']
+        assert 'HUB_LINKED' in flow and 'if(hubLinked&&!connected)' in flow and 'remember(game.getNoBackupFilesDir(),name,share,true)' in flow
+        assert 'savedVerified&&name.equals(savedName)' in flow and '"No answer"' in flow and '"Menu not found"' in flow
         assert 'LIMIT=30000' in flow and 'accountCommand(ABORT)' in flow and 'flags==1?password:name' in flow
         assert 'accountFlow.answer(flags)' in game and 'accountFlow.profile(text,code,flags)' in game
         assert 'profileAction(' not in game and 'registerVerified' not in game and 'hub_settings' not in game
@@ -239,6 +293,36 @@ int main(void){
     /* 6. A request away from the main menu is kept until the menu is reached. */
     ar_account=4;visit(17,6,13,-1);assert(ar_account==4);
     visit(17,6,13,295);visit(1,5,1,-1);visit(1,5,2,158);assert(ar_account==0);
+    /* 8. Sign-in where the service never answers: its waiting dialog has a
+     *    single Back. Bounded, closed with Back, reported, back to the menu. */
+    step=1;ar_account=1;verified=0;
+    visit(1,5,2,158);visit(17,6,3,78);visit(15,3,4,158);visit(16,4,5,100);visit(16,4,6,160);visit(16,4,7,295);
+    status=0;visit(16,-1,7,-1);visit(16,-1,7,-1);assert(status==0);
+    now+=12000;visit(16,-1,13,295);assert(status==37&&!strcmp(label,"No answer"));
+    visit(16,4,13,295);visit(15,3,13,295);visit(17,6,13,295);visit(1,5,1,-1);
+    /* 9. Same profile already signed in: no dialog, the form comes back and
+     *    the game confirms it. Checked after a short wait, then validated. */
+    ar_account=1;
+    visit(1,5,2,158);visit(17,6,3,78);visit(15,3,4,158);visit(16,4,5,100);visit(16,4,6,160);visit(16,4,7,295);
+    strcpy(who,"second2");verified=1;
+    visit(16,4,7,-1);now+=3000;visit(16,4,8,-1);visit(16,4,9,295);
+    status=0;visit(15,3,10,-1);assert(status==37&&!strcmp(label,"Profile validated"));
+    visit(15,3,11,295);visit(17,6,12,295);visit(1,5,1,-1);
+    /* 10. Sign-in that returns to the profile page: checked like a creation. */
+    ar_account=1;
+    visit(1,5,2,158);visit(17,6,3,78);visit(15,3,4,158);visit(16,4,5,100);visit(16,4,6,160);visit(16,4,7,295);
+    verified=1;visit(15,3,8,-1);visit(15,3,9,-1);status=0;visit(15,3,10,-1);assert(status==37&&!strcmp(label,"Profile validated"));
+    visit(15,3,11,295);visit(17,6,12,295);visit(1,5,1,-1);
+    /* 11. A menu that never appears is reported instead of waiting forever. */
+    ar_account=1;visit(1,5,2,158);status=0;visit(9,2,2,-1);now+=12000;visit(9,2,13,-1);
+    assert(status==37&&!strcmp(label,"Menu not found"));
+    visit(9,2,13,295);visit(1,5,1,-1);
+    /* 12. A dialog with only OK after the waiting dialog, while checking. */
+    ar_account=1;verified=0;
+    visit(1,5,2,158);visit(17,6,3,78);visit(15,3,4,158);visit(16,4,5,100);visit(16,4,6,160);visit(16,4,7,295);
+    visit(16,1,8,295);visit(16,1,8,295);verified=1;visit(16,4,9,295);
+    status=0;visit(15,3,10,-1);assert(status==37);
+    visit(15,3,11,295);visit(17,6,12,295);visit(1,5,1,-1);
     /* 7. Cancel still closes the screen. */
     step=4;ar_account=3;status=0;visit(27,4,99,-1);assert(status==31);
     return 0;
@@ -249,14 +333,15 @@ def native(build):
     source=(build/'src/android/challenge_flow.inc').read_text(encoding='utf-8')
     start=source.index('static void ar_profile_message(')
     flow=source[start:source.index('static int challenge_frame(',start)]
-    assert 'goto denied' in flow and '*step=99;codz_room_status(3,' not in flow
+    assert 'goto denied' in flow and 'goto silent' in flow and '*step=99;codz_room_status(3,' not in flow
     with tempfile.TemporaryDirectory() as temp:
         path=Path(temp)/'restart.c'
         path.write_text(HARNESS+flow+REPLAY,encoding='utf-8')
         exe=path.with_suffix('.exe')
         subprocess.run([os.environ.get('CC','clang'),'-std=c17','-Wno-everything',path,'-o',exe],check=True)
         subprocess.run([exe],check=True)
-    print('PASS native profile flow restarts for every request, signs out first, waits for late confirmation, aborts')
+    print('PASS native profile flow restarts for every request, signs out first, waits for late confirmation, aborts,')
+    print('     bounds every wait (no answer, menu not found) and accepts an already signed-in profile')
 
 if __name__=='__main__':
     sdk,build=Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve()

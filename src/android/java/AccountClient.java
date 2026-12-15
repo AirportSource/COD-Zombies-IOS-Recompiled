@@ -2,7 +2,12 @@ package org.codex.codz.nativearm32;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Hub account requests for the Account tab: one name and password for the Hub
@@ -142,16 +147,21 @@ final class AccountClient {
 
     /* The launcher process reads which account is active from a small file.
      * It holds no secret: the token stays in the encrypted HubVault record. */
-    static void remember(File dir,String name,boolean share)throws IOException{
+    static void remember(File dir,String name,boolean share)throws IOException{remember(dir,name,share,true);}
+    /** game: the game's Online profile is connected with this name. The Hub
+     *  sign-in is saved even when it is not, and can be connected later. */
+    static void remember(File dir,String name,boolean share,boolean game)throws IOException{
         File tmp=new File(dir,"account.json.new"),target=new File(dir,"account.json");
         try(OutputStream out=new FileOutputStream(tmp)){
-            out.write(("{\"name\":"+quote(name)+",\"share\":"+share+"}").getBytes(StandardCharsets.UTF_8));
+            out.write(("{\"name\":"+quote(name)+",\"share\":"+share+",\"game\":"+game+"}").getBytes(StandardCharsets.UTF_8));
         }
         if(!tmp.renameTo(target)){
             if(!target.delete()||!tmp.renameTo(target))throw new IOException("Could not save the account");
         }
     }
-    /** {name, "true"|"false"} for the signed-in account, or null. */
+    /** {name, share, game} ("true"|"false") for the signed-in account, or null.
+     *  Files written before game was recorded were saved only after the game
+     *  profile connected, so a missing game field means connected. */
     static String[] current(File dir){
         File f=new File(dir,"account.json");
         if(!f.isFile()||f.length()>512)return null;
@@ -160,12 +170,85 @@ final class AccountClient {
             int got=0;
             while(got<raw.length){int n=in.read(raw,got,raw.length-got);if(n<0)break;got+=n;}
             Map<String,Object> data=parse(new String(raw,0,got,StandardCharsets.UTF_8));
-            Object name=data.get("name"),share=data.get("share");
-            if(!(name instanceof String)||!((String)name).matches(ANY_NAME)||!(share instanceof Boolean))return null;
-            return new String[]{(String)name,share.toString()};
-        }catch(IOException e){return null;}
+            Object name=data.get("name"),share=data.get("share"),game=data.containsKey("game")?data.get("game"):Boolean.TRUE;
+            if(!(name instanceof String)||!((String)name).matches(ANY_NAME)||!(share instanceof Boolean)||!(game instanceof Boolean))return null;
+            return new String[]{(String)name,share.toString(),game.toString()};
+        }catch(IOException|RuntimeException e){return null;}
     }
     static void forget(File dir){new File(dir,"account.json").delete();}
+
+    /* What this device keeps between launches, for the Account tab's "On this
+     * device" section. dir is getNoBackupFilesDir(), files is getFilesDir().
+     * Account sign-ins (Hub tokens) and the game save are separate: the game
+     * save also holds the game's own Online profile, next to the progress and
+     * the unlocked achievements, so it is never deleted here. */
+    static final String[] GAME_DIRS={"ios150","arsenal"};
+    static final String[] SAVES={"savedata1.i3d","savedata2.i3d","data-iphone/savedata1.i3d","data-iphone/savedata2.i3d"};
+    static final String ASIDE="save-aside";
+    /** Names with a Hub sign-in saved on this device, sorted. */
+    static List<String> savedSignIns(File dir){
+        List<String> out=new ArrayList<>();
+        String[] names=dir.list();
+        if(names!=null)for(String n:names)
+            if(n.startsWith("hub-")&&n.endsWith(".json")&&n.substring(4,n.length()-5).matches(ANY_NAME))out.add(n.substring(4,n.length()-5));
+        Collections.sort(out,String.CASE_INSENSITIVE_ORDER);
+        return out;
+    }
+    /** True when an account is kept on this device in any form. */
+    static boolean anySignIn(File dir){
+        return !savedSignIns(dir).isEmpty()||new File(dir,"account.json").isFile()||new File(dir,"community.json").isFile();
+    }
+    private static boolean saves(File root){
+        for(String d:GAME_DIRS)for(String n:SAVES)if(new File(new File(root,d),n).isFile())return true;
+        return false;
+    }
+    static boolean gameSave(File files){return saves(files);}
+    static boolean saveAside(File files){return saves(new File(files,ASIDE));}
+    private static void delete(File f){
+        // Android's AtomicFile may leave a .bak or .new copy next to the file.
+        for(String end:new String[]{"",".bak",".new"})new File(f.getPath()+end).delete();
+    }
+    /** Removes every account sign-in from this device (Hub tokens and the
+     *  signed-in marker). Game saves stay. Returns the names removed; throws
+     *  when a file could not be removed. */
+    static List<String> forgetDevice(File dir)throws IOException{
+        List<String> names=savedSignIns(dir);
+        for(String n:names)delete(new File(dir,"hub-"+n+".json"));
+        delete(new File(dir,"community.json"));
+        delete(new File(dir,"account.json"));
+        if(anySignIn(dir))throw new IOException("Could not remove every sign-in from this device");
+        return names;
+    }
+    private static void move(File from,File to)throws IOException{
+        Files.createDirectories(to.getParentFile().toPath());
+        Files.move(from.toPath(),to.toPath(),StandardCopyOption.ATOMIC_MOVE);
+    }
+    /** Moves the game save (progress, achievements and the game's Online
+     *  profile) to save-aside/ on this device. Nothing is deleted. Refused when
+     *  a save is already set aside, so one save can never replace another. */
+    static int setAside(File files)throws IOException{
+        if(saveAside(files))throw new IOException("A game save is already set aside");
+        int moved=0;
+        for(String d:GAME_DIRS)for(String n:SAVES){
+            File f=new File(new File(files,d),n);
+            if(f.isFile()){move(f,new File(new File(new File(files,ASIDE),d),n));moved++;}
+        }
+        return moved;
+    }
+    /** Puts the set-aside save back. A save made since then is set aside in its
+     *  place (the two are swapped), so neither is lost. */
+    static int restoreAside(File files)throws IOException{
+        if(!saveAside(files))throw new IOException("No game save is set aside");
+        File aside=new File(files,ASIDE),swap=new File(files,ASIDE+".swap");
+        int restored=0;
+        for(String d:GAME_DIRS)for(String n:SAVES){
+            File live=new File(new File(files,d),n),kept=new File(new File(aside,d),n),tmp=new File(new File(swap,d),n);
+            if(live.isFile())move(live,tmp);
+            if(kept.isFile()){move(kept,live);restored++;}
+            if(tmp.isFile())move(tmp,kept);
+        }
+        return restored;
+    }
 
     static String quote(String s){
         StringBuilder b=new StringBuilder(s.length()+2).append('"');

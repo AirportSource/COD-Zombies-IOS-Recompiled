@@ -4,9 +4,12 @@
  * Hub calls run on a thread (account_hub.inc). The game's Online profile is
  * then signed in or created with the same name and password by the existing
  * ACCOUNT_EDIT worker, which receives them once through its private mapping
- * and never shows its own form. Every wait has a deadline and a message. */
+ * and never shows its own form. Every wait has a deadline and a message.
+ * The Hub and the game are decoupled: an account the Hub accepts is saved at
+ * once ([Account] Name, Game=0). The game profile then only sets Game=1; if it
+ * fails, the account stays signed in and Connect game profile retries it. */
 #include "account_hub.inc"
-enum {ACCOUNT_TAB=150,ACC_NAME,ACC_PASS,ACC_SHARE,ACC_ALT,ACC_GO,ACC_ANOTHER,ACC_SIGNOUT};
+enum {ACCOUNT_TAB=150,ACC_NAME,ACC_PASS,ACC_SHARE,ACC_ALT,ACC_GO,ACC_ANOTHER,ACC_CONNECT,ACC_SIGNOUT};
 enum {ACC_IDLE,ACC_PROBE,ACC_HUB,ACC_GAME};
 #define ACC_HUB_WAIT 25000
 #define ACC_GAME_WAIT 30000
@@ -15,6 +18,7 @@ static void map_tab(int open);
 static struct {
     int open,view;            /* view: 0 sign in, 1 create, 2 signed in */
     int share,phase,create,legacy,game_try,hub_result,checked,error;
+    int game,connecting;      /* game: the game's Online profile is connected */
     char user[33],pass[33],name[33];
     wchar_t status[260];
     HubAccountJob *job;
@@ -25,7 +29,7 @@ static struct {
 static int acct_is(int id){return (id>=ACC_NAME&&id<=ACC_SIGNOUT)||id==COMMUNITY_BTN;}
 static int acct_visible(int id){
     if(!acct.open)return 0;
-    if(acct.view==2)return id==COMMUNITY_BTN||id==ACC_ANOTHER||id==ACC_SIGNOUT;
+    if(acct.view==2)return id==COMMUNITY_BTN||id==ACC_ANOTHER||id==ACC_SIGNOUT||(id==ACC_CONNECT&&!acct.game);
     return id==ACC_NAME||id==ACC_PASS||id==ACC_ALT||id==ACC_GO||(id==ACC_SHARE&&acct.view==1);
 }
 static void acct_say(const wchar_t *text,int error){
@@ -34,7 +38,7 @@ static void acct_say(const wchar_t *text,int error){
 static void acct_layout(void){
     HWND p=panel.window;
     if(!p)return;
-    SetDlgItemTextW(p,ACC_ALT,acct.view==1?L"Back":L"Create account");
+    SetDlgItemTextW(p,ACC_ALT,acct.view==1||acct.connecting?L"Back":L"Create account");
     SetDlgItemTextW(p,ACC_GO,acct.view==1?L"Create account":L"Sign in");
     for(int id=ACC_NAME;id<=ACC_SIGNOUT+1;id++){
         int real=id>ACC_SIGNOUT?COMMUNITY_BTN:id;
@@ -58,6 +62,7 @@ static void acct_load(void){
     char name[33]={0};
     if(WideCharToMultiByte(CP_UTF8,0,saved,-1,name,33,NULL,NULL)&&acct_valid_name(name,0))lstrcpynA(acct.name,name,33);
     acct.view=acct.name[0]?2:0;
+    acct.game=!*ini||GetPrivateProfileIntW(L"Account",L"Game",1,ini)!=0;
 }
 static void account_controls(HWND p){
     (void)p;
@@ -72,6 +77,7 @@ static void account_controls(HWND p){
     choice(L"Community Hub",COMMUNITY_BTN,28,206,464,42);
     choice(L"Create another account",ACC_ANOTHER,28,258,226,42);
     choice(L"Sign out",ACC_SIGNOUT,266,258,226,42);
+    choice(L"Connect game profile",ACC_CONNECT,28,310,464,42);
     acct.share=1;
     for(int id=ACC_NAME;id<=ACC_SIGNOUT;id++)ShowWindow(GetDlgItem(panel.window,id),SW_HIDE);
     ShowWindow(GetDlgItem(panel.window,COMMUNITY_BTN),SW_HIDE);
@@ -89,7 +95,9 @@ static void account_page(HDC dc){
             link==0?L"Public sharing: Off":L"Community Hub: not linked on this PC");
         label(dc,0,ASH,28,154,464,24,DT_LEFT,link>=0?L"Chosen when the account was created. It cannot be changed.":
             L"Sign out, then sign in again to link this PC.");
-        y=318;
+        label(dc,0,acct.game?ASH:ORANGE,28,178,464,24,DT_LEFT,acct.game?L"Game Online profile: connected":
+            L"Game Online profile: not connected (needed for Online play and achievement sync)");
+        y=acct.game?318:370;
     }else{
         label(dc,0,ASH,28,90,464,24,DT_LEFT,L"ACCOUNT NAME");
         label(dc,0,ASH,28,170,464,24,DT_LEFT,L"PASSWORD");
@@ -117,17 +125,31 @@ static void acct_idle(void){
     acct_layout();acct_focus();
 }
 static void acct_fail(const wchar_t *text){acct_say(text,1);acct_idle();}
-static void acct_signed_in(const wchar_t *note,int error){
+/* Saves the signed-in account. game: the game's Online profile is connected. */
+static void acct_remember(int game){
     lstrcpynA(acct.name,acct.user,33);
+    acct.game=game;
     if(*ini){
         wchar_t wide[34]={0};MultiByteToWideChar(CP_UTF8,0,acct.name,-1,wide,34);
         WritePrivateProfileStringW(L"Account",L"Name",wide,ini);
+        WritePrivateProfileStringW(L"Account",L"Game",game?L"1":L"0",ini);
         WritePrivateProfileStringW(L"Account",L"SignedOut",NULL,ini);
     }
+}
+static void acct_signed_in_as(const wchar_t *note,int error,int game){
+    acct_remember(game);
+    acct.connecting=0;
     acct.view=2;
     SetDlgItemTextW(panel.window,ACC_PASS,L"");
     acct_say(note&&*note?note:L"Signed in. Online play and the Community Hub use this account.",error);
     acct_idle();
+}
+static void acct_signed_in(const wchar_t *note,int error){acct_signed_in_as(note,error,1);}
+/* The Hub accepted the account but the game's Online profile did not connect. */
+static void acct_hub_only(const wchar_t *why){
+    wchar_t note[260];
+    swprintf(note,260,L"Signed in to the Community Hub. The game's Online profile is not connected: %ls Select Connect game profile to try again.",why);
+    acct_signed_in_as(note,1,0);
 }
 static void acct_wait(int phase,int ms,const wchar_t *text){
     acct.phase=phase;acct.deadline=GetTickCount64()+ms;
@@ -180,6 +202,8 @@ static void acct_after_hub(int r){
             L"Signed in to Online. The Community Hub account could not be created now. Sign out and sign in again later to link it.",r!=HUB_OK);
         return;
     }
+    /* The Hub's answer alone decides the sign-in: save it before the game step. */
+    if(r==HUB_OK)acct_remember(0);
     if(acct.create){
         if(r==HUB_OK)acct_game_start(2);else acct_fail(acct_hub_text(r));
         return;
@@ -211,17 +235,14 @@ static void acct_after_game(int status,int timed_out){
         acct.game_try=1;acct_game_start(acct.create?1:2);
         return;
     }
+    if(acct.create||acct.hub_result==HUB_OK){
+        acct_hub_only(status==ACCOUNT_CONFLICT?L"the game profile could not be saved. Close other game windows.":
+            timed_out||status==ACCOUNT_OFFLINE?L"the game's Online service did not answer within 30 seconds.":
+            acct.create?L"the game's Online service did not accept this name. It may already be used there.":
+            L"the game's Online service did not accept this name and password.");
+        return;
+    }
     if(status==ACCOUNT_CONFLICT){acct_fail(L"The game profile could not be saved. Close other game windows and try again.");return;}
-    if(acct.create){
-        acct.view=0;
-        acct_fail(L"Your Community Hub account was created, but the game's Online profile could not be created or confirmed. The name may already be used in the game's Online service, or Online is unavailable. Select Sign in with the same name and password to try again.");
-        return;
-    }
-    if(acct.hub_result==HUB_OK){
-        acct_fail(timed_out||status==ACCOUNT_OFFLINE?L"Signed in to the Community Hub, but the game's Online service did not answer within 30 seconds. Try again.":
-            L"Signed in to the Community Hub, but the game's Online service did not accept this name and password.");
-        return;
-    }
     acct_fail(timed_out?L"The game's Online service did not answer within 30 seconds. Check your connection and try again.":
         status==ACCOUNT_DENIED||acct.hub_result==HUB_WRONG?L"Wrong name or password.":
         L"Online is unavailable. Check your connection and try again.");
@@ -318,11 +339,12 @@ static void acct_sign_out(HWND p){
     if(t)CloseHandle(t);else{acct_forget_link(acct.name);free(copy);}
     if(*ini){
         WritePrivateProfileStringW(L"Account",L"Name",NULL,ini);
+        WritePrivateProfileStringW(L"Account",L"Game",NULL,ini);
         WritePrivateProfileStringW(L"Account",L"SignedOut",L"1",ini);
     }
     wchar_t wide[34]={0};MultiByteToWideChar(CP_UTF8,0,acct.name,-1,wide,34);
     SetDlgItemTextW(p,ACC_NAME,wide);SetDlgItemTextW(p,ACC_PASS,L"");
-    acct.name[0]=0;acct.view=0;
+    acct.name[0]=0;acct.view=0;acct.connecting=0;acct.game=1;
     acct_say(L"Signed out on this PC.",0);
     acct_layout();acct_focus();
 }
@@ -334,11 +356,18 @@ static int account_command(HWND p,int id,int code){
     if(id==ACC_SHARE){acct.share=!acct.share;InvalidateRect(GetDlgItem(p,ACC_SHARE),NULL,FALSE);return 1;}
     if(id==ACC_GO){acct_submit(p);return 1;}
     if(id==ACC_SIGNOUT){acct_sign_out(p);return 1;}
-    if(id==ACC_ANOTHER){
-        acct.view=1;acct.share=1;
+    if(id==ACC_CONNECT){
+        /* Sign in again with the same name: the Hub checks the password, then
+         * the game profile is connected or created. */
+        acct.view=0;acct.connecting=1;
+        wchar_t wide[34]={0};MultiByteToWideChar(CP_UTF8,0,acct.name,-1,wide,34);
+        SetDlgItemTextW(p,ACC_NAME,wide);SetDlgItemTextW(p,ACC_PASS,L"");
+    }else if(id==ACC_ANOTHER){
+        acct.view=1;acct.share=1;acct.connecting=0;
         SetDlgItemTextW(p,ACC_NAME,L"");SetDlgItemTextW(p,ACC_PASS,L"");
     }else if(id==ACC_ALT){
-        acct.view=acct.view==1?(acct.name[0]?2:0):1;
+        if(acct.connecting){acct.connecting=0;acct.view=2;}
+        else acct.view=acct.view==1?(acct.name[0]?2:0):1;
         if(acct.view==1)acct.share=1;
         SetDlgItemTextW(p,ACC_PASS,L"");
     }

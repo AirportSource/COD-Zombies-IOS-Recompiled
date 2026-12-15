@@ -193,6 +193,53 @@ def mobile_restart(s):
         if(page==1&&n==5&&back){*step=1;return 1;}
         if(page<=1||!back)return 1;
         tap_menu(frame+1,48,295);*next=now+450;return 1;''')
-    return once(s,'''    *step=99;codz_room_status(3,"Sign-in failed. Check your credentials and network, then try Online Profile again.","",0);return 1;''',
+    s=once(s,'''    *step=99;codz_room_status(3,"Sign-in failed. Check your credentials and network, then try Online Profile again.","",0);return 1;''',
                 '''    *step=13;settle=0;
     ar_profile_message(action==4?"Registration not verified":"Sign-in failed");return 1;''')
+    return mobile_bounded(s)
+
+def mobile_bounded(s):
+    # Every screen wait of an Account tab request is bounded and reported as
+    # status 37, below the Java side's 30 seconds. Before, a sign-in stopped
+    # for good on two screens and the Account tab only showed its 30 second
+    # timeout: (1) the game's waiting dialog has a single Back button, and so
+    # has the dialog where its Online service refuses or never answers;
+    # (2) with the same profile already signed in from the save, the game can
+    # go straight back to the form or the profile page without any dialog.
+    s=once(s,'    static uint64_t settle;','    static uint64_t settle,since;\n    static int seen=-1;')
+    s=once(s,'    if(fresh&&*step>=2&&*step<=12){*step=13;settle=0;}\n',
+           '''    if(fresh&&*step>=2&&*step<=12){*step=13;settle=0;}
+    if(*step!=seen){seen=*step;since=now;}
+    if(*step>=2&&*step<=6&&now-since>=12000){
+        *step=13;settle=0;ar_profile_message("Menu not found");return 1;
+    }
+''')
+    s=once(s,'''    case 7:
+        if(action==4&&page==15&&back){*step=8;return 1;}
+        // A single Back button is also visible while authentication is pending.
+        if(page!=form||n!=1||!ok||back)return 1;
+        x=codz_game_width()-55;y=295;break;''','''    case 7:
+        if(page==15&&back){*step=8;return 1;}
+        if(page==form&&n==1&&ok&&!back){x=codz_game_width()-55;y=295;break;}
+        // The form again with no dialog: the game sent nothing new, for
+        // example because this profile is already signed in. Check it.
+        if(page==form&&back&&ok&&fields==2&&now-since>=3000){*step=8;return 1;}
+        // A single Back is shown while the service works and also when it
+        // refuses or never answers: wait a bounded time, then report.
+        if(now-since>=12000)goto silent;
+        return 1;''')
+    s=once(s,'''        int profile=action==4&&page==15&&back;
+        if(!profile&&(page!=form||!back||fields!=2))return 1;''','''        int profile=page==15&&back;
+        if(page==form&&n==1&&ok&&!back){tap_menu(frame+1,codz_game_width()-55,295);*next=now+450;return 1;}
+        if(!profile&&(page!=form||!back||fields!=2)){
+            if(now-since>=14000)goto silent;
+            return 1;
+        }''')
+    return once(s,'''denied:
+    *step=13;settle=0;''','''silent:
+    // Close the waiting dialog with its Back button, then return to the menu.
+    tap_menu(frame+1,48,295);*next=now+450;
+    *step=13;settle=0;
+    ar_profile_message("No answer");return 1;
+denied:
+    *step=13;settle=0;''')

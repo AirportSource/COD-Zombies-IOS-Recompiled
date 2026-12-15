@@ -8,21 +8,30 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
 
-/** Runs one Account tab request in the isolated game process. The Hub goes
- *  first (it claims the name), then the game's own Online profile with the same
- *  name and password, which are fed to the game's text prompts instead of being
- *  asked again. Every wait ends within 30 seconds with a clear message. */
+/** Connects the game's own Online profile in the isolated game process, with
+ *  the name and password fed to the game's text prompts. The Account tab has
+ *  already signed in to the Hub and saved the account (account_hub=1): a
+ *  failure here only leaves the game profile "not connected", never signs the
+ *  account out. account_hub=2: the Hub does not know this name, so the game
+ *  checks the password and the Hub account is created only if it accepts it.
+ *  Every wait ends within 30 seconds with a clear message. */
 final class AccountFlow {
     static final int LIMIT=30000;
     /* Native requests (nativeCoop 32): 1 sign in, 4 create, 5 abort. */
     static final int SIGN_IN=1,CREATE=4,ABORT=5;
+    /* account_hub extra: 1 signed in to the Hub already, 2 name unknown to the Hub. */
+    static final int HUB_LINKED=1,HUB_UNKNOWN=2;
     private final NativeGameActivity game;
     private final TextView state;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final int op;
     private final String name;
     private volatile String password;
-    private boolean share,hubReady,gameReady,presented,sent,retried,hubMissing;
+    static final String NO_ANSWER="The game's Online service did not confirm the sign-in. Check your connection and try again.";
+    private boolean share,hubReady,gameReady,presented,sent,retried,hubMissing,hubLinked,connected;
+    /** The game's own Online profile when it reached its main menu (from its save). */
+    private String savedName="";
+    private boolean savedVerified;
     private volatile boolean feeding,done;
     private Runnable timer;
 
@@ -36,6 +45,12 @@ final class AccountFlow {
         if((op!=SIGN_IN&&op!=CREATE)||AccountClient.check(name,password,op==CREATE)!=null){
             password=null;
             ui.post(()->finish("Open the Account tab to sign in or create an account."));
+            return;
+        }
+        int hub=intent.getIntExtra("account_hub",0);
+        if(hub==HUB_LINKED||(hub==HUB_UNKNOWN&&op==SIGN_IN)){
+            hubLinked=hub==HUB_LINKED;hubMissing=!hubLinked;
+            ui.post(this::afterHub);
             return;
         }
         state.setText(op==CREATE?"Creating your account on the Hub…":"Signing in to the Hub…");
@@ -59,6 +74,10 @@ final class AccountFlow {
         // the game, and create the Hub account only if the game accepts it.
         else if(op==SIGN_IN&&r.code==AccountClient.WRONG)hubMissing=true;
         else{finish(r.message);return;}
+        afterHub();
+    }
+    private void afterHub(){
+        if(done)return;
         hubReady=true;
         if(!gameReady){
             state.setText("Opening the game's Online menu…");
@@ -76,22 +95,30 @@ final class AccountFlow {
     /** Status 37 from the native profile flow: first "ready", then each result. */
     void profile(String text,String code,int flags){
         if(done)return;
-        if(!sent){gameReady=true;go();return;}
+        if(!sent){
+            savedName=code==null?"":code;savedVerified=flags!=0&&!savedName.isEmpty();
+            gameReady=true;go();return;
+        }
         disarm();feeding=false;
         boolean verified=flags!=0&&!code.isEmpty();
         if("Profile validated".equals(text)&&verified&&name.equals(code)){success();return;}
-        if(!retried&&op==CREATE&&text.startsWith("Registration not verified")){
+        if(text.startsWith("Menu not found")){finish("The game's Online menu did not respond. Try again.");return;}
+        boolean silent=text.startsWith("No answer");
+        if(!retried&&op==CREATE&&(silent||text.startsWith("Registration not verified"))){
             // The service can confirm a new account late: sign in with it once.
             retried=true;send(SIGN_IN,"Account created. Signing in…");return;
         }
-        if(!retried&&op==SIGN_IN&&!hubMissing&&text.startsWith("Sign-in failed")){
+        if(!retried&&op==SIGN_IN&&!hubMissing&&(silent||text.startsWith("Sign-in failed"))){
             // The Hub accepted this name and password, so set up the game's
             // Online profile for it (for example after an earlier failed creation).
             retried=true;send(CREATE,"Setting up the game's Online profile…");return;
         }
         if("Profile validated".equals(text)&&verified)
             finish("The game signed in as "+code+" instead of "+name+". Try again.");
+        else if(silent)finish(NO_ANSWER);
         else if(hubMissing)finish(AccountClient.message(AccountClient.WRONG));
+        else if(hubLinked)finish(op==CREATE?"the game's Online service did not accept this name. It may already be used there.":
+                                 "the game's Online service did not accept this name and password.");
         else if(op==CREATE)finish("Your Hub account "+name+" is ready, but the game's Online service did not accept it. Sign in with the same name and password to try again, or choose another name.");
         else finish("The game's Online service did not accept this name and password.");
     }
@@ -104,6 +131,11 @@ final class AccountFlow {
     private void go(){
         if(done||sent||!hubReady||!gameReady)return;
         disarm();
+        // The game save already holds this exact profile, verified by the game's
+        // Online service, and the Hub has just checked the password: nothing to
+        // drive in the game. Driving its sign-in again with the same profile
+        // could leave it waiting with no answer.
+        if(!hubMissing&&savedVerified&&name.equals(savedName)){sent=true;feeding=false;success();return;}
         send(op,op==CREATE?"Creating the game's Online profile…":"Signing in to the game's Online service…");
     }
     private void send(int action,String label){
@@ -117,9 +149,10 @@ final class AccountFlow {
         remember();
     }
     private void remember(){
-        try{AccountClient.remember(game.getNoBackupFilesDir(),name,share);}
-        catch(IOException e){finish("Signed in, but this device could not save the account. Check free storage.");return;}
-        finish("Signed in as "+name+".");
+        try{AccountClient.remember(game.getNoBackupFilesDir(),name,share,true);}
+        catch(IOException e){finish("this device could not save it. Check free storage.");return;}
+        connected=true;
+        finish("Signed in as "+name+". The game's Online profile is connected.");
     }
     /** The one sharing question, for a game account that is new to the Hub. */
     private void askShare(){
@@ -153,6 +186,9 @@ final class AccountFlow {
     private void disarm(){if(timer!=null)ui.removeCallbacks(timer);timer=null;}
     private void finish(String message){
         if(done)return;
+        // The Hub sign-in is already saved: only the game profile failed.
+        if(hubLinked&&!connected)message="Signed in as "+name+" on the Community Hub. The game's Online profile is not connected: "+
+            Character.toLowerCase(message.charAt(0))+message.substring(1)+" Select Connect game profile to try again.";
         done=true;feeding=false;password=null;disarm();
         game.leaveAccount(message);
     }

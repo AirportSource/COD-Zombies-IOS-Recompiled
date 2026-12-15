@@ -79,6 +79,13 @@ def sources(build):
     check('WinHttpSetTimeouts(session,8000,8000,8000,8000)' in hub_inc, 'HTTP timeouts')
     check('did not answer within 25 seconds' in tab and 'did not answer within 30 seconds' in tab, 'timeout messages')
     check('acct_idle()' in tab and 'EnableWindow(c,!acct.phase)' in tab, 'buttons come back after every wait')
+    # Hub and game decoupled: a Hub sign-in is saved before the game step, and a
+    # game failure keeps the account signed in with the game profile not connected.
+    after_hub = extract(tab, 'static void acct_after_hub(', 'static void acct_after_game(')
+    check(after_hub.index('if(r==HUB_OK)acct_remember(0);') < after_hub.index('acct_game_start(2)'), 'Hub sign-in saved first')
+    after_game = extract(tab, 'static void acct_after_game(', 'static void acct_settle(')
+    check('if(acct.create||acct.hub_result==HUB_OK){\n        acct_hub_only(' in after_game, 'game failure keeps the Hub sign-in')
+    check('L"Game",game?L"1":L"0"' in tab and 'L"Connect game profile",ACC_CONNECT' in tab, 'game profile state and retry')
     check('.skip' not in tab and 'L".skip"' not in hub_inc.replace('swprintf(path,1200,L"%ls.skip",base);DeleteFileW(path);', ''),
           'new accounts are never blocked by .skip')
     # Routes from the contract.
