@@ -107,7 +107,22 @@ def build(src,dest):
     offset=pack._entries[cv.PLAYER][0]
     g=group.parse(pack.read(cv.PLAYER))
     pack.close()
-    # Restrict edits to the ADS variant. Other animations and LODs stay intact.
+    # Only local first-person slots. The separate _lod and _display skins
+    # are used for remote players and display props.
+    idle={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19,20,21,22,23,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,47,48,49,50,51,52,53}
+    for index,row in enumerate(json.loads((base/'order.json').read_text())):
+        if index not in idle:continue
+        ref=manifest[row['slug']]['models'][0]
+        key=h(row['slug'])
+        assert key==int(ref['target'],16)
+        m=native.decode_model(items[int(ref['source'],16)].body)
+        skin=rec(g,'CIwAnimSkin')[key]
+        s=anim.decode_skin(skin.body)
+        root=next(st for st in s.sets if st.bones==[0])
+        for i,v,_ in root.vertices:
+            v[0]=tuple(b+round(x*10/16)-round(x/16)*10 for b,x in zip(v[0],m.vertices[i]))
+        skin.body=anim.encode_skin(s)
+
     for row in json.loads((base/'order.json').read_text()):
         name=row['slug']
         key=h(name+'_ads')

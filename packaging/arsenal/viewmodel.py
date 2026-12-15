@@ -18,6 +18,41 @@ static void ar_center(float *tx,float *ty,int pass){
     }
     *tx=x*ar_blend;*ty=y*ar_blend;
 }
+// Project the entire local rig, hands included, in camera space.
+// Scale around the optical axis and offset proportionally to depth.
+static float idle_weight;
+static int ar_idle(float *v,unsigned count){
+    float zoom,x,y;
+    switch(ar_index){
+    case 0:case 16:case 17:case 45:case 48:
+        zoom=1.34f;x=.085f;y=-.178f;break;
+    case 30:case 38:case 43:
+        zoom=1.09f;x=0;y=-.095f;break;
+    case 1:case 47:
+        zoom=1.29f;x=.081f;y=-.196f;break;
+    case 3:case 13:case 32:case 42:
+        zoom=1.24f;x=.057f;y=-.176f;break;
+    case 12:case 14:case 21:case 41:case 51:
+        zoom=1.28f;x=.068f;y=-.184f;break;
+    case 8:case 23:case 37:case 53:
+        zoom=1.26f;x=.039f;y=-.201f;break;
+    case 2:case 9:case 15:case 20:case 31:case 44:case 50:
+        zoom=1.22f;x=.049f;y=-.165f;break;
+    case 4:case 5:case 6:case 7:case 10:case 11:case 19:case 22:
+    case 33:case 34:case 35:case 36:case 39:case 40:case 49:case 52:
+        zoom=1.24f;x=.071f;y=-.181f;break;
+    default:return 0;
+    }
+    float t=idle_weight*(1.f-ar_blend)*(1.f-ar_run);
+    if(t<=0)return 0;
+    t=t*t*(3.f-2.f*t);
+    float scale=1.f+t*(zoom-1.f);
+    for(unsigned i=0;i<count;i++,v+=3){
+        v[0]=scale*v[0]+x*t*v[2];
+        v[1]=scale*v[1]+y*t*v[2];
+    }
+    return 1;
+}
 static float ar_kick;
 static unsigned ar_kick_age=300;
 static float ar_kick_curve(u32 id,unsigned age){
@@ -38,17 +73,21 @@ static float ar_kick_curve(u32 id,unsigned age){
 def apply(src, mobile=False):
     start='static void ar_observe(u32 item,u32 previous,unsigned dt){'
     guard='if(!p||item!=ar_last_item||!item||previous!=ar_loaded+1)return;'
+    dt='ms' if mobile else 'at'
     changes=[
+        ('ar_run=fmaxf(0,fminf(1,ar_run+',f"""if(ar_index<0)idle_weight=0;
+        else idle_weight=fmaxf(0.f,fminf(1.f,idle_weight+(state==0?1.f:-1.f)*{dt}/135.f));
+        ar_run=fmaxf(0,fminf(1,ar_run+"""),
         (start,ANIMATION+start),
         (guard,"""if(!p||!item||item!=ar_last_item)ar_kick_age=300;
     else if(previous==ar_loaded+1)ar_kick_age=0;
     else if(ar_kick_age<300)ar_kick_age+=dt;
     ar_kick=p?ar_kick_curve(p->hash,ar_kick_age):0.f;
     """+guard),
-        ('if(ar_blend<=0.f)return;', 'if(ar_blend<=0.f&&!ar_kick)return;'),
+        ('if(ar_blend<=0.f)return;', 'ar_idle(v,count);if(ar_blend<=0.f&&!ar_kick)return;'),
         ('ty=e->ty*ar_blend;', 'ty=e->ty*ar_blend;ar_center(&tx,&ty,ar_near);ty-=ar_kick;')]
     if mobile:
-        changes.append(('if(ar_blend<=0&&(e->hash','if(!ar_kick&&ar_blend<=0&&(e->hash'))
+        changes.append(('if(ar_blend<=0&&(e->hash','if(!idle_weight&&!ar_kick&&ar_blend<=0&&(e->hash'))
         changes.extend([
             ('int ar_matrix(float *m){','int ar_matrix(float *m,int ar_near){'),
             ('ar_transform(float *v,unsigned count)','ar_transform(float *v,unsigned count,int ar_near)'),

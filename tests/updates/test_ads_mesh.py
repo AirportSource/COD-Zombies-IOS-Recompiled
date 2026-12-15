@@ -29,6 +29,18 @@ def verify(original, updated, release):
                        for t in ('CIwModel','CIwAnimSkin'))
     assert hashlib.sha256(preserved).hexdigest()=='0a2cb9aa0bc54eadab960ca6aa127fdb3b5f7e5a5acf496ca50fd28f39617738'
     expected={(h('CIwAnimSkin'),h(n+'_ads')) for n in names}
+    idle=set(range(18))|set(range(19,24))|set(range(30,46))|set(range(47,54))
+    for i in idle:
+        key=h(names[i])
+        expected.add((h('CIwAnimSkin'),key))
+        a,b=[anim.decode_skin(rec(g,'CIwAnimSkin')[key].body) for g in (old,new)]
+        for st,updated in zip(a.sets,b.sets,strict=True):
+            assert st.bones==updated.bones
+            for (j,p,w),(k,q,u) in zip(st.vertices,updated.vertices,strict=True):
+                assert j==k and w==u
+                if st.bones==[0]:
+                    assert max(abs(x-y) for x,y in zip(p[0],q[0]))<=5
+                else:assert p==q
     for n in ('m14','bo_mp40','mp5k','spas12','rpk','mnesia','bo_burner','mp115','spas24','r115'):
         key=h(n+'_ads')
         expected.add((h('CIwModel'),key))
@@ -53,7 +65,7 @@ def verify(original, updated, release):
         with zipfile.ZipFile(release/f'COD-Zombies-Recompiled-Android-{arch}.apk') as z:
             assert not any('ads-' in f for f in z.namelist())
             assert b'AdsArt' not in z.read('classes.dex')
-    print('PASS 58 ADS skins, 10 restored meshes, five approved models unchanged, no Android overlay')
+    print('PASS 46 local idle skins, unchanged remote and display models, 58 ADS skins, 10 restored meshes, five approved models unchanged, no Android overlay')
 
 if __name__=='__main__':
     verify(*map(Path,sys.argv[1:]))
