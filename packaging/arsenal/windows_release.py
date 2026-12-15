@@ -4,6 +4,8 @@ from pathlib import Path
 from launcher import desktop
 import lobbies
 import weapon_speed
+import viewmodel
+import developer_items
 
 lab=Path(os.environ["ARSENAL_WORK"])
 bank=lab.parent/"arsenal9"
@@ -29,7 +31,7 @@ def host(cache):
         s=s.replace(old,new)
     # Keep the runtime catalogue check in sync with the skinned ADS meshes.
     edit("bcf10d0a7a79c1bfad682848595d4d49a994e82d5a77aa34a75374692a0dc04f",
-         "542a3c055270d0e05e4805f8df201f7afd70f4b7009c233ffb4794f9684e14dc")
+         "0c7f5201bf4258445f7d6de8e81a3fa4b79401d9f10526ed13d43b952f01fb9e")
     edit('#include "profiles.h"',weapon_speed.even((bank/"profiles.h").read_text(encoding="utf-8")))
     # Community Hub and Updates run in the setup EXE. When it reports that an
     # update has started (exit code 10), close this launcher so only the new
@@ -121,6 +123,7 @@ static void movement(float x,float y){''')
         choice(L"Community Hub",COMMUNITY_BTN,219,16,161,46);
         choice(L"Updates",UPDATES_BTN,385,16,107,46);''')
     s = lobbies.windows(desktop(s))
+    s = viewmodel.apply(developer_items.windows(s, bank))
     edit('#define AR_ONLINE_MAP ar_wire()', '#define AR_ONLINE_MAP ar_wire()\n#include "multiplayer_update.inc"')
     edit('static int room_init(void){', 'static int room_init(void){\n    if(!require_multiplayer_update())return 0;')
     edit('static int start_worker(RoomTask *task,const PublicRoom *selected,int operation){',

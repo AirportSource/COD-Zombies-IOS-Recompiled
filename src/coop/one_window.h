@@ -114,9 +114,25 @@ static void one_window_world(MapChunk c){
 static void one_window_waves(MapChunk c){
     /* WaveSpawnZombie and WaveSpawnZombieInitial share this branch.
      * Load slot 4 then go straight to AvailableSpawns/AvailableWindows.
-     * Preserve the normal health, population, speed and retry paths. */
-    map_word(c,24501+4*254,map_abc(1,3,0,29));
-    map_word(c,24501+4*255,map_jump(255,276));
+     * Preserve the normal health, population and retry paths. */
+    enum {waves=24501};
+    map_word(c,waves+4*254,map_abc(1,3,0,29));
+    map_word(c,waves+4*255,map_jump(255,276));
+    /* Wave tables give each zombie a gait tier: 1-8 walk, 9 and up run.
+     * Every zombie runs from wave 1. Remap the walking tiers to 9-12
+     * (t%4+9) in the dead block left by the jump above. Running tiers and
+     * a missing entry pass through unchanged. Constants: 20 nil, 23 one,
+     * 29 four, 67 eight. */
+    map_word(c,waves+4*289,map_jump(289,256));
+    map_word(c,waves+4*256,map_abc(6,3,3,4));        /* AvailableZombies[n] */
+    map_word(c,waves+4*257,map_abc(23,1,3,256+20));  /* nil: keep it */
+    map_word(c,waves+4*258,map_jump(258,290));
+    map_word(c,waves+4*259,map_abc(25,0,3,256+67));  /* above 8: keep it */
+    map_word(c,waves+4*260,map_jump(260,290));
+    map_word(c,waves+4*261,map_abc(16,3,3,256+29));
+    map_word(c,waves+4*262,map_abc(12,3,3,256+67));
+    map_word(c,waves+4*263,map_abc(12,3,3,256+23));
+    map_word(c,waves+4*264,map_jump(264,290));
 }
 static const CustomGroup one_window_groups[]={
     {31227,"derriese",one_window_level},

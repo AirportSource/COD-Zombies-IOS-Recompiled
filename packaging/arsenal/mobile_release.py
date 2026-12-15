@@ -4,6 +4,8 @@ from launcher import mobile_profile
 import lobbies
 import mobile_account
 import weapon_speed
+import viewmodel
+import developer_items
 from pathlib import Path
 
 lab=Path(os.environ['ARSENAL_WORK'])
@@ -74,6 +76,9 @@ def prepare(build):
     network.prepare(build)
     runtime.prepare(build)
     android10.extend(build)
+    import one_window_rules
+    f=build/'src/coop/one_window.h'
+    put(f,one_window_rules.apply(read(f)))
     hub10.android(build)
     perk11.mobile(build)
     launchMobile11.mobile(build)
@@ -119,7 +124,9 @@ def prepare(build):
                 ('cmd==32&&challenge_mode==4&&map>=1&&map<=3','cmd==32&&challenge_mode==4&&map>=1&&map<=4'),
                 ('Arsenal connection lost.','Connection lost.'),('No Arsenal host found.','No host found.'))
         f=native/folder/unit
-        put(f,weapon_speed.even(read(f)))
+        gfx=native/folder/('graphics.inc' if folder=='arm64' else 'texture.cpp')
+        put(gfx,viewmodel.graphics(read(gfx)))
+        put(f,viewmodel.apply(weapon_speed.even(read(f)), mobile=True))
         replace(native/folder/'public_flow.inc',
                 ('void codz_public_result(uint32_t command){','void codz_public_result(uint32_t command){\n    if(!challenge_mode&&!pub.phase)return;'),
                 ('int codz_public_stop_host(uint32_t command){','int codz_public_stop_host(uint32_t command){\n    if(!challenge_mode&&!pub.phase)return 0;'))
@@ -144,6 +151,7 @@ def prepare(build):
     lobbies.mobile(native)
     multiplayer_update(native)
     mobile_account.mobile(build)
+    developer_items.mobile(native, v)
 
 
 def multiplayer_update(native):
