@@ -2,6 +2,7 @@
 import hashlib, os, sys
 from launcher import mobile_profile
 import lobbies
+import mobile_account
 import weapon_speed
 from pathlib import Path
 
@@ -141,6 +142,7 @@ def prepare(build):
         new File(dir,"complete.v1").createNewFile();''')
     put(f,t)
     lobbies.mobile(native)
+    mobile_account.mobile(build)
 
 def assets(archive):
     for name in ['mk-hud.png','mk-use.png']:

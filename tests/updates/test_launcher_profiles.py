@@ -28,12 +28,14 @@ def check(build):
 typedef uint32_t u32;
 typedef struct { int x,y,w,h; } MenuItem;
 static atomic_int ar_account;
-static int page,step,online,status,tap;
+static int page,step,status,tap;
+static uint8_t online,zero;
+static uint64_t clock_now=101;
 static int profile_page(void){return page;}
 static int codz_game_width(void){return 569;}
 static int layout_ptr(u32 x,int len){return 1;}
 static u32 rd(u32 x){return 1;}
-#define ACCESS(t,p) ((p)==1+0x2f7?online:0)
+#define ACCESS(t,p) (*((p)==1+0x2f7?&online:&zero))
 static void codz_room_status(int kind,const char *label,const char *name,int flag){status=kind;}
 static void tap_menu(int frame,int x,int y){tap=y;}
 '''
@@ -43,7 +45,7 @@ static void visit(int p,int n,int expected,int y){
     MenuItem a[10]={{0,272,120,48},{449,272,120,48},{0,80,370,40},{0,140,370,40}};
     if(p==27){a[2]=(MenuItem){0,100,569,40};a[3]=(MenuItem){0,160,569,40};}
     if(n==1)a[0]=a[1];
-    page=p;tap=-1;ar_profile_tick(100,a,n,101,&next,&step);
+    page=p;tap=-1;ar_profile_tick(100,a,n,clock_now,&next,&step);
     assert(expected==step&&tap==y);
 }
 int main(void){
@@ -61,7 +63,9 @@ int main(void){
         online=1;status=0;
         visit(form,4,9,295);visit(15,3,10,-1);assert(status==37);
     }
-    online=0;step=8;visit(27,4,99,-1);assert(status==3);
+    // A denial waits for a late confirmation, then reports and returns to the menu.
+    online=0;step=8;status=0;visit(27,4,8,-1);assert(status==0);
+    clock_now+=13000;visit(27,4,13,-1);assert(status==37);
 }
 '''
     with tempfile.TemporaryDirectory() as temp:
@@ -70,7 +74,7 @@ int main(void){
         exe=path.with_suffix('.exe')
         subprocess.run([os.environ.get('CC','clang'),'-std=c17',path,'-o',exe],check=True)
         subprocess.run([exe],check=True)
-    print('PASS native sign-in, registration, reconnect, cancellation and denial routes')
+    print('PASS native sign-in, registration, reconnect, cancellation and recoverable denial routes')
 
 if __name__=='__main__':
     check(Path(sys.argv[1]))

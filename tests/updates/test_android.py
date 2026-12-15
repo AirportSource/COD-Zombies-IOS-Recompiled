@@ -25,11 +25,11 @@ for variant,abi,suffix in [('ARM64','arm64-v8a','.arm64'),('ARM32','armeabi-v7a'
         assert [x for x in z.namelist() if x.endswith('.so')]==['lib/'+abi+'/libcodz.so']
         assert b'Java_org_codex_codz_nativearm32_HubReporter_identity' in z.read('lib/'+abi+'/libcodz.so')
         dex=z.read('classes.dex')
-        for label in (b'Check Now',b'Install Update',b'installedLabel',b'MAP',b'Join LAN',b'Host Online',b'Community Hub',b'Online Profile',b'Server Browser',b'Updates',b'Play Solo',b'Base Game',b'Create account'):
+        for label in (b'Check Now',b'Install Update',b'installedLabel',b'MAP',b'Join LAN',b'Host Online',b'Community Hub',b'Server Browser',b'Updates',b'Play Solo',b'Base Game',b'Create account',b'Create another account',b'Sign out',b'Check for Updates',b'Game Settings'):
             assert label in dex, label
-        for obsolete in (b'Only Arsenal 10 rooms',b'Sign in / Register',b'Private testing only',b'github_pat_',b'Forget access',b'Save & check'):
+        for obsolete in (b'Only Arsenal 10 rooms',b'Sign in / Register',b'Private testing only',b'github_pat_',b'Forget access',b'Save & check',b'HUB- code',b'Transfer code',b'/api/transfer',b'/api/enroll',b'CODZ/proof/2/',b'Keep this account offline'):
             assert obsolete not in dex, obsolete
-        for s in [b'codzrecompiled.win',b'ReleaseUpdates;',b'CommunityPanel;',b'HubReporter;',b'/api/result',b'/api/participant',b'/api/enroll',b'/api/transfer',b'/api/unlink-others',b'HubVault;',b'CODZ/proof/2/',b'codz.hub.v2']:
+        for s in [b'codzrecompiled.win',b'ReleaseUpdates;',b'CommunityPanel;',b'HubReporter;',b'/api/result',b'/api/participant',b'/api/account/create',b'/api/account/login',b'/api/account/password',b'/api/unlink',b'HubVault;',b'AccountFlow;',b'codz.hub.v2']:
             assert s in dex
     with tempfile.TemporaryDirectory() as tmp:
         broken=Path(tmp)/'modified.apk'

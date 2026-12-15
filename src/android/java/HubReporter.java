@@ -5,6 +5,8 @@ import android.widget.Toast;
 import java.io.*;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
@@ -23,8 +25,8 @@ final class HubReporter {
     private final Activity owner;
     private final boolean report;
     private final File root;
-    private File file,skip;
-    private volatile String name="",snapshot="",status="Sign in to Online in the game first";
+    private File file;
+    private volatile String name="",snapshot="",status="Sign in from the Account tab";
     private String secret="";
     private int epoch;
     private long retryAt;
@@ -48,12 +50,11 @@ final class HubReporter {
         epoch=Integer.parseInt(id.substring(0,split));retryAt=0;
         poll(epoch,false,false,false,false,"");
         linked=guests=listed=solo=achievements=supportsAchievements=false;secret="";name="";snapshot=id;
-        status="Sign in to Online in the game first";
+        status="Sign in from the Account tab";
         String alias=id.substring(split+1);
         if(!alias.matches("[A-Za-z0-9_-]{2,30}"))return;
         name=alias;
         file=new File(root,"hub-"+name+".json");
-        skip=new File(root,"hub-"+name+".skip");
         status="Not connected";
         File legacy=new File(root,"community.json");
         boolean migrate=!file.exists()&&legacy.exists();
@@ -75,18 +76,15 @@ final class HubReporter {
                         JSONObject info=post(CommunityPanel.SITE,"/api/me",new JSONObject(),key);
                         if(!name.equals(info.getString("name")))throw new SecurityException();
                         supportsAchievements=info.has("achievements");
-                        achievements=info.optBoolean("achievements",false);
+                        achievements=info.optBoolean("achievements",obj.optBoolean("achievements",false));
                         listed=info.getBoolean("listed");linked=true;status="Connected";
                     }catch(SecurityException denied){
-                        linked=false;secret="";poll(epoch,false,false,false,false,"");file.delete();status="Reconnect this account";
+                        linked=false;secret="";poll(epoch,false,false,false,false,"");file.delete();status="Sign in again from the Account tab";
                     }catch(Exception offline){secret="";status="Link check unavailable. Retrying...";retryAt=android.os.SystemClock.elapsedRealtime()+15000;return;}
                     if(linked)return;
                 }
             }catch(Exception ignored){status="Could not restore this link. Check your connection.";}
         }
-        if(!skip.exists()&&!((NativeGameActivity)owner).editingProfile())owner.runOnUiThread(()->{
-            if(!owner.isFinishing()&&!owner.isDestroyed()&&current(id)&&!linked)CommunityPanel.account(owner,this);
-        });
     }
     private void message(String text){
         status=text;
@@ -126,109 +124,73 @@ final class HubReporter {
         if(!key.matches("[A-Za-z0-9_-]{43}"))throw new IOException();
         HubVault.write(file,new JSONObject().put("origin",CommunityPanel.SITE).put("key",key)
                 .put("name",name).put("guests",share).put("solo",single).put("listed",expose));
-        skip.delete();secret=key;guests=share;solo=single;listed=expose;status="Connected";linked=true;
+        secret=key;guests=share;solo=single;listed=expose;status="Connected";linked=true;
     }
-    void decline(String id){
-        worker.execute(()->{
-            if(!current(id)||linked)return;
-            try{skip.createNewFile();message("Sharing off for "+name);}
-            catch(IOException e){message("Could not save this preference");}
-        });
-    }
-    void settings(String id,boolean share,boolean expose,boolean single,boolean track){
-        worker.execute(()->{
-            if(!current(id)||!linked)return;
+    /** The Account tab's Hub client: same site, TLS and timeouts as reporting. */
+    static AccountClient accounts(android.content.Context context){
+        File dir=context.getNoBackupFilesDir();
+        return new AccountClient((path,body,token)->{
+            HttpsURLConnection conn=(HttpsURLConnection)new URL(CommunityPanel.SITE+path).openConnection();
             try{
-                if(expose!=listed||track!=achievements){
-                    JSONObject prefs=new JSONObject().put("listed",expose);
-                    if(supportsAchievements)prefs.put("achievements",track);
-                    post(CommunityPanel.SITE,"/api/profile",prefs,secret);
-                    achievements=supportsAchievements&&track;
-                }
-                save(secret,share,expose,single);message("Settings saved for "+name);
-            }catch(Exception e){message("Could not update sharing");}
-        });
-    }
-    void transfer(String id){
-        worker.execute(()->{
-            if(!current(id)||!linked)return;
-            try{
-                JSONObject data=post(CommunityPanel.SITE,"/api/transfer",new JSONObject().put("format",2),secret);
-                String code=data.getString("code");
-                if(HubCode.proof(code)==null)throw new IOException();
-                owner.runOnUiThread(()->{
-                    if(!owner.isFinishing()&&!owner.isDestroyed()&&current(id))
-                        CommunityPanel.showCode(owner,name,code);
-                });
-            }catch(Exception e){message("Could not create a transfer code");}
-        });
-    }
-    void showVerifiedSettings(String verified){
-        worker.execute(()->{
-            try{
-                String id=identity();
-                if(id==null||!id.endsWith(":"+verified))throw new IOException();
-                if(!id.equals(snapshot))select(id);
-                owner.runOnUiThread(()->{
-                    if(!owner.isFinishing()&&!owner.isDestroyed()&&current(id))CommunityPanel.account(owner,this);
-                });
-            }catch(Exception e){message("Open Online Profile and reconnect first.");}
-        });
-    }
-    void registerVerified(String verified){
-        if(!report||!verified.matches("[A-Za-z0-9_-]{6,12}"))return;
-        worker.execute(()->{
-            try{
-                String id=identity();
-                if(id==null||!id.endsWith(":"+verified))throw new IOException();
-                if(!id.equals(snapshot))select(id);
-                if(!current(id)||!name.equals(verified))throw new IOException();
-                if(!linked&&!file.exists()&&!skip.exists())pair(id,null,true,true,true);
-            }catch(Exception e){message("Online account saved. Open Community Hub > My account to finish setup.");}
-        });
-    }
-    void pair(String id,String proof,boolean expose,boolean share,boolean single){
-        if(proof!=null&&!proof.matches("[a-f0-9]{64}"))return;
-        worker.execute(()->{
-            if(!current(id)||linked)return;
-            try{
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(3500);conn.setReadTimeout(3500);
+                conn.setRequestMethod("POST");conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type","application/json");
+                if(!token.isEmpty())conn.setRequestProperty("Authorization","Bearer "+token);
+                try(OutputStream out=conn.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
+                int http=conn.getResponseCode();
+                InputStream in=http<400?conn.getInputStream():conn.getErrorStream();
+                if(in==null)return new AccountClient.Reply(http,"");
+                try(InputStream body2=in){return new AccountClient.Reply(http,text(body2));}
+            }finally{conn.disconnect();}
+        },new AccountClient.Vault(){
+            public void write(String name,Map<String,Object> record)throws Exception{
                 HubVault.prepare();
-                JSONObject data=new JSONObject().put("name",name)
-                    .put("platform",android.os.Process.is64Bit()?"arm64":"arm32");
-                data.put("consent",true);
-                if(proof==null)data.put("listed",expose);else data.put("proof",proof);
-                JSONObject reply=post(CommunityPanel.SITE,"/api/enroll",data,"");
-                if(!name.equals(reply.getString("name")))throw new IOException();
-                save(reply.getString("token"),share,reply.getBoolean("listed"),single);
-                retryAt=android.os.SystemClock.elapsedRealtime()+1;
-                message("Connected as "+name);
-            }catch(Rejected e){
-                message(e.status==409?"Profile already exists. Use a transfer code from your linked device.":"Could not connect. Check the code or try later.");
-            }catch(SecurityException e){message("Invalid, expired or mismatched transfer code");}
-            catch(Exception e){message("Could not connect this profile. Check your connection.");}
-        });
+                HubVault.write(new File(dir,"hub-"+name+".json"),new JSONObject(record));
+            }
+            public Map<String,Object> read(String name)throws Exception{
+                File f=new File(dir,"hub-"+name+".json");
+                if(!name.matches(AccountClient.ANY_NAME)||!f.isFile())return null;
+                JSONObject o=HubVault.open(f);
+                Map<String,Object> m=new HashMap<>();
+                m.put("origin",o.optString("origin"));m.put("key",o.optString("key"));m.put("name",o.optString("name"));
+                return m;
+            }
+        },CommunityPanel.SITE,android.os.Process.is64Bit()?"arm64":"arm32");
     }
-    void signOutOthers(String id){
-        worker.execute(()->{
-            if(!current(id)||!linked)return;
-            try{
-                post(CommunityPanel.SITE,"/api/unlink-others",new JSONObject().put("confirm",true),secret);
-                message("Other sessions signed out and pending codes cancelled");
-            }catch(Exception e){message("Could not sign out other sessions");}
-        });
+    private static String text(InputStream input)throws IOException{
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        byte[] piece=new byte[512];int length;
+        while((length=input.read(piece))!=-1){
+            if(data.size()+length>4096)throw new IOException();
+            data.write(piece,0,length);
+        }
+        return data.toString("UTF-8");
     }
-    void unlink(String id){
-        worker.execute(()->{
-            if(!current(id)||!linked)return;
+    /** Signs out on this device. Revokes the token when the Hub answers (best
+     *  effort, one short request) and always forgets it locally. Never on the UI thread. */
+    static void signOut(android.content.Context context,String name){
+        File dir=context.getNoBackupFilesDir();
+        File f=new File(dir,"hub-"+name+".json");
+        if(name.matches(AccountClient.ANY_NAME)&&f.isFile()){
             try{
-                try{post(CommunityPanel.SITE,"/api/unlink",new JSONObject(),secret);}
-                catch(SecurityException expired){/* already revoked */}
-                poll(epoch,false,false,false,false,"");skip.createNewFile();
-                secret="";linked=guests=listed=solo=achievements=supportsAchievements=false;
-                if(!file.delete()&&file.exists())throw new IOException();
-                message("Unlinked "+name+" on this device");
-            }catch(Exception e){message("Could not unlink. Check your connection.");}
-        });
+                String key=HubVault.open(f).getString("key");
+                if(key.matches(AccountClient.TOKEN)){
+                    HttpsURLConnection conn=(HttpsURLConnection)new URL(CommunityPanel.SITE+"/api/unlink").openConnection();
+                    try{
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setConnectTimeout(3500);conn.setReadTimeout(3500);
+                        conn.setRequestMethod("POST");conn.setDoOutput(true);
+                        conn.setRequestProperty("Content-Type","application/json");
+                        conn.setRequestProperty("Authorization","Bearer "+key);
+                        try(OutputStream out=conn.getOutputStream()){out.write("{}".getBytes(StandardCharsets.UTF_8));}
+                        conn.getResponseCode();
+                    }finally{conn.disconnect();}
+                }
+            }catch(Exception offline){/* The local copy is removed below either way. */}
+            f.delete();
+        }
+        AccountClient.forget(dir);
     }
     private void next(){
         try{
@@ -262,7 +224,7 @@ final class HubReporter {
             status="Report delayed. Check your connection.";
         }catch(SecurityException e){
             secret="";guests=linked=listed=solo=achievements=supportsAchievements=false;file.delete();poll(epoch,false,false,false,false,"");
-            message("Hub session expired. Reconnect this account.");
+            message("Hub session expired. Sign in again from the Account tab.");
         }catch(Exception e){status="Update failed. Check your connection.";}
     }
     void close(){worker.shutdownNow();}
