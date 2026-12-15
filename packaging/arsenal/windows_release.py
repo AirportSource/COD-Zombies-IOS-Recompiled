@@ -5,6 +5,7 @@ from launcher import desktop
 import lobbies
 import weapon_speed
 import viewmodel
+import box_draw
 import developer_items
 
 lab=Path(os.environ["ARSENAL_WORK"])
@@ -18,6 +19,7 @@ def engine():
     tags='lookup[0x1c8b9c]=ar_tag_first;lookup[0x1c8bb0]=ar_tag_second;'
     if s.count(tags)!=1:raise ValueError("Unexpected map hooks")
     s=s.replace(tags,'if(!pc_base_game()){'+tags+'}')
+    s=box_draw.desktop(s)
     return s.replace(decl,decl+'\n#include "pc_input.inc"\nint pc_base_game(void);').replace(
         bind,'    if(!pc_bind_input())return 2;\n'+bind)
 

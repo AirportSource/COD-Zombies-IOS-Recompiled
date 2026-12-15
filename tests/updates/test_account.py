@@ -128,6 +128,11 @@ public class AccountTest {
         now=AccountClient.current(dir);
         check(now[0].equals("Private1")&&now[1].equals("false"),"replace");
         check(now[2].equals("true"),"connected by default");
+        check(AccountClient.mismatch(now,"Player_1")&&!AccountClient.mismatch(now,"Private1"),"ignore stale alias");
+        long[] originalStamp={100,200,0,0};
+        check(!AccountClient.savedChange(originalStamp,originalStamp),"unchanged save");
+        check(!AccountClient.savedChange(originalStamp,new long[]{101,0,0,0}),"empty save");
+        check(AccountClient.savedChange(originalStamp,new long[]{100,200,101,200}),"rotating game save");
         // Decoupled: the Hub sign-in is saved before the game profile connects.
         AccountClient.remember(dir,"Hub_only",true,false);
         now=AccountClient.current(dir);
@@ -197,7 +202,7 @@ def sources(build):
             assert label in setup,(bits,label)
         assert '"Online Profile"' not in setup and '"Community Hub","Updates"' not in setup
         panel=java['AccountPanel.java']
-        for label in ('"Sign in"','"Create account"','"Sign out"','"Create another account"','"Community Hub"',
+        for label in ('"Sign in"','"Create account"','"Sign out"','"Switch account"','"Community Hub"',
                       'Share my data publicly (leaderboards, scores, matches, achievements)','setChecked(true)',
                       'permanent for this account','"Signed in as "'):
             assert label in panel,(bits,label)

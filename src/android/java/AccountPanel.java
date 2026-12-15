@@ -13,7 +13,7 @@ import java.util.List;
 
 /** The launcher's Account tab. Signed out: name, password, Sign in and Create
  *  account (with the one sharing question). Signed in: the name, read-only
- *  sharing, the game profile state, Sign out, Create another account and
+ *  sharing, the game profile state, Sign out, Switch account and
  *  Community Hub.
  *  The Hub and the game are decoupled: the Hub request runs here and its
  *  account is saved as soon as the Hub accepts it. Only then is the game's own
@@ -52,7 +52,10 @@ final class AccountPanel {
         refresh();
     }
     /** Back from the game process without a result (Back or Cancel). */
-    void resume(){if(busy)notice(notice);}
+    void resume(){
+        if(busy)notice(notice);
+        else if(!another&&!connecting&&AccountClient.current(owner.getNoBackupFilesDir())!=null)refresh();
+    }
     /** The game process has its own 30 second limits while it is in front. */
     void paused(){if(guard!=null)page.removeCallbacks(guard);}
 
@@ -111,25 +114,24 @@ final class AccountPanel {
         }
         LinearLayout r=row();
         Button out=CommunityPanel.button(owner,r,"Sign out",()->confirmSignOut(name,share));
-        Button more=CommunityPanel.button(owner,r,"Create another account",()->{another=true;notice="";refresh();});
+        Button more=CommunityPanel.button(owner,r,"Switch account",()->{another=true;notice="";refresh();});
         Button site=CommunityPanel.button(owner,r,"Community Hub",hub);
         actions=connect==null?new Button[]{out,more,site}:new Button[]{connect,out,more,site};
         (connect==null?out:connect).requestFocus();
     }
     private void form(boolean signedIn){
-        line(signedIn?"Create another account":"Sign in or create an account",19,NightTheme.PAPER);
+        line(signedIn?"Switch account":"Sign in or create an account",19,NightTheme.PAPER);
         line("One name and password for the game's Online service and the Community Hub. Use a password you do not use anywhere else.",14,NightTheme.MUTED);
         EditText name=field("Name",false),password=field("Password",true);
         CheckBox share=new CheckBox(owner);share.setTextColor(NightTheme.PAPER);share.setTypeface(NightTheme.body);
         share.setButtonTintList(NightTheme.colors());share.setText(SHARE);share.setChecked(true);
         LinearLayout r=row();
-        Button login=null;
-        if(!signedIn)login=CommunityPanel.button(owner,r,"Sign in",()->submit(1,name,password,false));
+        Button login=CommunityPanel.button(owner,r,"Sign in",()->submit(1,name,password,false));
         Button create=CommunityPanel.button(owner,r,"Create account",()->submit(4,name,password,share.isChecked()));
         NightTheme.button(create,signedIn);
         if(signedIn){
-            Button cancel=CommunityPanel.button(owner,r,"Cancel",()->{another=false;notice="";refresh();});
-            actions=new Button[]{create,cancel};
+            Button cancel=CommunityPanel.button(owner,row(),"Cancel",()->{another=false;notice="";refresh();});
+            actions=new Button[]{login,create,cancel};
         }else actions=new Button[]{login,create};
         page.addView(share);
         line("New accounts only: permanent for this account, and asked only here.",13,NightTheme.MUTED);

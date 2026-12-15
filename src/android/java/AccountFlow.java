@@ -32,6 +32,31 @@ final class AccountFlow {
     /** The game's own Online profile when it reached its main menu (from its save). */
     private String savedName="";
     private boolean savedVerified;
+    private long[] beforeSave;
+    private boolean saving;
+    // ChallengeActivity owns the Arsenal save directory. A successful Online
+    // response precedes the asynchronous save. Leaving destroys this process.
+    private long[] saveStamp(){
+        java.io.File dir=new java.io.File(game.getFilesDir(),"arsenal");
+        long[] stamp=new long[AccountClient.SAVES.length*2];
+        int i=0;
+        for(String path:AccountClient.SAVES){
+            java.io.File file=new java.io.File(dir,path);
+            stamp[i++]=file.lastModified();stamp[i++]=file.length();
+        }
+        return stamp;
+    }
+    private void awaitSave(long deadline,long[] last){
+        if(done||game.isFinishing()||game.isDestroyed())return;
+        long[] now=saveStamp();
+        if(AccountClient.savedChange(beforeSave,now)&&java.util.Arrays.equals(last,now)){
+            success();return;
+        }
+        if(android.os.SystemClock.elapsedRealtime()>=deadline){
+            finish("The game did not save this Online profile. Reconnect from Account.");return;
+        }
+        ui.postDelayed(()->awaitSave(deadline,now),250);
+    }
     private volatile boolean feeding,done;
     private Runnable timer;
 
@@ -94,14 +119,17 @@ final class AccountFlow {
     }
     /** Status 37 from the native profile flow: first "ready", then each result. */
     void profile(String text,String code,int flags){
-        if(done)return;
+        if(done||saving)return;
         if(!sent){
             savedName=code==null?"":code;savedVerified=flags!=0&&!savedName.isEmpty();
             gameReady=true;go();return;
         }
         disarm();feeding=false;
         boolean verified=flags!=0&&!code.isEmpty();
-        if("Profile validated".equals(text)&&verified&&name.equals(code)){success();return;}
+        if("Profile validated".equals(text)&&verified&&name.equals(code)){
+            saving=true;state.setText("Saving Online profile…");
+            awaitSave(android.os.SystemClock.elapsedRealtime()+6000,null);return;
+        }
         if(text.startsWith("Menu not found")){finish("The game's Online menu did not respond. Try again.");return;}
         // The game names the reason when it signs in with its own calls.
         boolean wrongPassword=text.endsWith(": wrong password"),taken=text.endsWith(": name taken"),
@@ -146,7 +174,7 @@ final class AccountFlow {
         send(op,op==CREATE?"Creating the game's Online profile…":"Signing in to the game's Online service…");
     }
     private void send(int action,String label){
-        sent=true;feeding=true;
+        beforeSave=saveStamp();sent=true;feeding=true;
         state.setText(label);
         arm("The game's Online service did not answer in 30 seconds. Try again.");
         game.accountCommand(action);

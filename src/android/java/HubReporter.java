@@ -53,6 +53,15 @@ final class HubReporter {
         status="Sign in from the Account tab";
         String alias=id.substring(split+1);
         if(!alias.matches("[A-Za-z0-9_-]{2,30}"))return;
+        String[] active=AccountClient.current(root);
+        if(AccountClient.mismatch(active,alias)){
+            status="Game profile differs from "+active[0]+". Reconnect in Account.";
+            if(Boolean.parseBoolean(active[2])){
+                AccountClient.remember(root,active[0],Boolean.parseBoolean(active[1]),false);
+                message(status);
+            }
+            return;
+        }
         name=alias;
         file=new File(root,"hub-"+name+".json");
         status="Not connected";
@@ -77,7 +86,13 @@ final class HubReporter {
                         if(!name.equals(info.getString("name")))throw new SecurityException();
                         supportsAchievements=info.has("achievements");
                         achievements=info.optBoolean("achievements",obj.optBoolean("achievements",false));
-                        listed=info.getBoolean("listed");linked=true;status="Connected";
+                        listed=info.getBoolean("listed");
+                        if(!current(id))return;
+                        String[] now=AccountClient.current(root);
+                        if(AccountClient.mismatch(now,name))return;
+                        if(now!=null&&!Boolean.parseBoolean(now[2]))
+                            AccountClient.remember(root,name,Boolean.parseBoolean(now[1]),true);
+                        linked=true;status="Connected";
                     }catch(SecurityException denied){
                         linked=false;secret="";poll(epoch,false,false,false,false,"");file.delete();status="Sign in again from the Account tab";
                     }catch(Exception offline){secret="";status="Link check unavailable. Retrying...";retryAt=android.os.SystemClock.elapsedRealtime()+15000;return;}
@@ -195,7 +210,7 @@ final class HubReporter {
     private void next(){
         try{
             String latest=identity();
-            if(latest==null)return;
+            if(latest==null||((NativeGameActivity)owner).editingProfile())return;
             if(!latest.equals(snapshot)||(retryAt>0&&android.os.SystemClock.elapsedRealtime()>=retryAt))select(latest);
             if(!linked||!current(latest))return;
             String job=poll(epoch,true,guests,solo,achievements,UUID.randomUUID().toString());

@@ -166,17 +166,35 @@ static int profile_slot(const char *s){
     for(int i=0;i<4;i++)if(!strcmp(profiles[i],s))return i;
     return -1;
 }
+#include <sys/stat.h>
+// The engine alternates save slots and removes the previous one in scratch.
+// Disk retains both for recovery. Present only the latest readable slot so
+// the game's slot-one preference cannot resurrect a previous account.
+static int first_slot(int base){
+    struct stat a,b;
+    if(stat(profiles[base+1],&b)||b.st_size<=0||b.st_size>SCRATCH)return base;
+    if(stat(profiles[base],&a)||a.st_size<=0||a.st_size>SCRATCH)return base+1;
+    return base+(b.st_mtim.tv_sec>a.st_mtim.tv_sec||
+        (b.st_mtim.tv_sec==a.st_mtim.tv_sec&&b.st_mtim.tv_nsec>a.st_mtim.tv_nsec));
+}
 static void read_profile(void){
     unsigned char *buf=malloc(SCRATCH+1);
     if(!buf)return;
-    for(int i=0;i<4;i++){
-        FILE *f=fopen(profiles[i],"rb");if(!f)continue;
-        size_t size=fread(buf,1,SCRATCH+1,f);fclose(f);
-        if(!size||size>SCRATCH){fprintf(stderr,"PROFILE %s ignored (%zu bytes)\n",profiles[i],size);continue;}
-        for(int k=0;k<24;k++)if(!scratch[k].addr){
-            scratch[k].addr=bytes(SCRATCH);scratch[k].len=(u32)size;strcpy(scratch[k].name,profiles[i]);
-            memcpy(span(scratch[k].addr,size),buf,size);
-            fprintf(stderr,"PROFILE loaded %s (%zu bytes)\n",profiles[i],size);
+    for(int pair=0;pair<4;pair+=2){
+        int preferred=first_slot(pair);
+        for(int pass=0;pass<2;pass++){
+            int i=preferred^pass;
+            FILE *f=fopen(profiles[i],"rb");if(!f)continue;
+            size_t size=fread(buf,1,SCRATCH+1,f);
+            if(ferror(f))size=0;
+            fclose(f);
+            if(!size||size>SCRATCH){fprintf(stderr,"PROFILE %s ignored (%zu bytes)\n",profiles[i],size);continue;}
+            for(int k=0;k<24;k++)if(!scratch[k].addr){
+                scratch[k].addr=bytes(SCRATCH);scratch[k].len=(u32)size;strcpy(scratch[k].name,profiles[i]);
+                memcpy(span(scratch[k].addr,size),buf,size);
+                fprintf(stderr,"PROFILE loaded %s (%zu bytes)\n",profiles[i],size);
+                break;
+            }
             break;
         }
     }

@@ -175,6 +175,15 @@ final class AccountClient {
             return new String[]{(String)name,share.toString(),game.toString()};
         }catch(IOException|RuntimeException e){return null;}
     }
+    static boolean savedChange(long[] before,long[] after){
+        if(before==null||before.length!=after.length)return false;
+        for(int i=0;i+1<after.length;i+=2)
+            if(after[i+1]>0&&(after[i]!=before[i]||after[i+1]!=before[i+1]))return true;
+        return false;
+    }
+    static boolean mismatch(String[] account,String alias){
+        return account!=null&&!alias.isEmpty()&&!account[0].equals(alias);
+    }
     static void forget(File dir){new File(dir,"account.json").delete();}
 
     /* What this device keeps between launches, for the Account tab's "On this

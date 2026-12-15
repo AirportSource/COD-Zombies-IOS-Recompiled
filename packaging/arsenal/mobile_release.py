@@ -5,6 +5,7 @@ import lobbies
 import mobile_account
 import weapon_speed
 import viewmodel
+import box_draw
 import developer_items
 from pathlib import Path
 
@@ -134,6 +135,9 @@ def prepare(build):
     replace(native/'arm32/native/coop.c',('for(u32 p=0x1c8b90;', 'if(challenge_mode)for(u32 p=0x1c8b90;'))
     entry=native/'arm64/import64/entry.c'
     t=sub(read(entry),'static Block ar1,ar2;','extern int challenge_mode;\nstatic Block ar1,ar2;')
+    arm32=native/'arm32/native/coop.c'
+    put(arm32,box_draw.mobile32(read(arm32)))
+    t=box_draw.mobile64(t)
     put(entry,t.replace('if(c->r[0]==ar_native())','if(challenge_mode&&c->r[0]==ar_native())'))
     f=j/'ChallengeActivity.java'
     t=read(f).replace('"one-window"','"arsenal"').replace("Could not prepare One Window.","Could not prepare Arsenal.")
